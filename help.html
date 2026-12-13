@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RouteTracker Help</title>
+<meta name="theme-color" content="#0a0f1a">
+<meta name="description" content="How to use RouteTracker: record truck stops, export CSVs, take photos, and watch trucks on the dispatch board.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="favicon.png" sizes="32x32">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+  :root {
+    --bg: #0a0f1a;
+    --panel: #121b2b;
+    --panel-2: #1a2536;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --text: #e9eff8;
+    --muted: #93a2b8;
+    --dim: #64748b;
+    --green: #2ee07a;
+    --blue: #3fa9ff;
+    --amber: #f5a524;
+    --radius: 18px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body {
+    min-height: 100dvh;
+    background:
+      radial-gradient(1200px 600px at 50% -10%, rgba(46, 224, 122, 0.10), transparent 60%),
+      radial-gradient(900px 500px at 110% 20%, rgba(63, 169, 255, 0.08), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  .wrap {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: calc(18px + var(--safe-top)) 18px calc(36px + var(--safe-bottom));
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .back {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 8px 14px; border-radius: 999px;
+    border: 1px solid var(--line-strong); background: var(--panel);
+    color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 700;
+    transition: color .15s, border-color .15s;
+  }
+  .back:hover { color: var(--text); border-color: var(--green); }
+  .brand-mini { display: flex; align-items: center; gap: 9px; color: var(--text); font-weight: 700; font-size: 14px; letter-spacing: .2px; }
+  .brand-mini img { width: 26px; height: 26px; border-radius: 7px; }
+  .hero { text-align: center; margin: 26px 0 20px; }
+  .hero .logo { width: 64px; height: 64px; border-radius: 18px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); }
+  h1 { font-size: clamp(26px, 5.4vw, 34px); letter-spacing: .3px; margin: 14px 0 6px; }
+  h1 span { color: var(--green); }
+  .sub { color: var(--muted); margin: 0; font-size: 15px; }
+  .toc {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+    margin: 18px 0 6px;
+  }
+  .toc a {
+    padding: 7px 13px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel);
+    color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 700;
+    transition: color .15s, border-color .15s;
+  }
+  .toc a:hover { color: var(--text); border-color: var(--line-strong); }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px 20px 16px;
+    margin-top: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24);
+    scroll-margin-top: 16px;
+  }
+  .card h2 {
+    display: flex; align-items: center; gap: 11px;
+    font-size: 17.5px; letter-spacing: .2px; margin: 0 0 10px;
+  }
+  .num {
+    flex: none; width: 28px; height: 28px; border-radius: 9px;
+    display: grid; place-items: center;
+    font-size: 13px; font-weight: 800;
+    color: var(--green);
+    background: rgba(46, 224, 122, 0.12);
+    border: 1px solid rgba(46, 224, 122, 0.3);
+  }
+  .card.blue .num {
+    color: var(--blue);
+    background: rgba(63, 169, 255, 0.12);
+    border-color: rgba(63, 169, 255, 0.3);
+  }
+  .card p { color: var(--muted); font-size: 14.5px; margin: 8px 0; }
+  .card ul, .card ol { color: var(--muted); font-size: 14.5px; margin: 8px 0 4px; padding-left: 22px; }
+  .card li { margin: 7px 0; }
+  .card li::marker { color: var(--dim); }
+  .card b, .card strong { color: var(--text); font-weight: 700; }
+  .card a { color: var(--blue); text-underline-offset: 2px; }
+
+  kbd {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    background: var(--panel-2);
+    color: var(--text);
+    font: 700 12.5px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    white-space: nowrap;
+  }
+
+  .code {
+    margin: 10px 0 4px;
+    padding: 11px 13px;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: #0c1420;
+    color: #c9d7ea;
+    font: 12.5px/1.6 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .note, .warn {
+    margin: 12px 0 4px;
+    padding: 10px 13px;
+    border-radius: 11px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .note { border-left: 3px solid var(--green); background: rgba(46, 224, 122, 0.07); }
+  .warn { border-left: 3px solid var(--amber); background: rgba(245, 165, 36, 0.07); }
+  .note b, .warn b { color: var(--text); }
+
+  .legend { list-style: none; padding: 0; margin: 10px 0 0; }
+  .legend li { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+  .swatch { flex: none; width: 11px; height: 11px; border-radius: 50%; }
+  .swatch.green { background: var(--green); box-shadow: 0 0 8px rgba(46, 224, 122, .7); }
+  .swatch.amber { background: var(--amber); }
+  .swatch.gray { background: #8fa0b7; }
+
+  footer {
+    margin-top: 26px;
+    text-align: center;
+    color: var(--dim);
+    font-size: 12.5px;
+  }
+  footer .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 12px; }
+  footer .links a {
+    padding: 8px 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel);
+    color: var(--muted); text-decoration: none; font-weight: 700; font-size: 12.5px;
+  }
+  footer .links a:hover { color: var(--text); border-color: var(--line-strong); }
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <div class="top">
+    <a class="back" href="index.html">&larr; Home</a>
+    <span class="brand-mini"><img src="icons/icon-192.png" alt="">RouteTracker</span>
+  </div>
+
+  <header class="hero">
+    <img class="logo" src="icons/icon-192.png" alt="RouteTracker icon" width="64" height="64">
+    <h1>How to use <span>RouteTracker</span></h1>
+    <p class="sub">Recording stops, exporting CSVs, taking photos, and watching the dispatch board.</p>
+  </header>
+
+  <nav class="toc" aria-label="Contents">
+    <a href="#choose">Choose a view</a>
+    <a href="#driver">Driver app</a>
+    <a href="#rule">When stops are saved</a>
+    <a href="#settings">Driver settings</a>
+    <a href="#csv">The CSV</a>
+    <a href="#photo">Photos</a>
+    <a href="#dispatch">Dispatch board</a>
+    <a href="#privacy">Relay key &amp; privacy</a>
+    <a href="#install">Install</a>
+    <a href="#trouble">Troubleshooting</a>
+  </nav>
+
+  <section class="card" id="choose">
+    <h2><span class="num">1</span>Choose a view</h2>
+    <p>The home page asks who is using this device.</p>
+    <ul>
+      <li><b>Driver</b> opens the recorder (<a href="routetracker.html"><b>routetracker.html</b></a>): start a run, capture stops, take photos, and export the route CSV.</li>
+      <li><b>Operator</b> opens the dispatch board (<a href="dashboard.html"><b>dashboard.html</b></a>): a live map of every truck reporting to the relay.</li>
+    </ul>
+    <div class="note"><b>Tip:</b> the <kbd>?</kbd> button sits at the top of every page and returns you to this guide.</div>
+  </section>
+
+  <section class="card" id="driver">
+    <h2><span class="num">2</span>Driver app: record a route</h2>
+    <ol>
+      <li><b>First launch</b> asks for the Truck Name. It is remembered; change it any time by tapping the name chip in the top bar or opening <kbd>&#9881;</kbd> Settings.</li>
+      <li><b>Start</b> begins recording. While a run is active the big button reads <b>End</b>.</li>
+      <li><b>Pause</b> suspends recording; the same button becomes <b>Resume</b> to continue the run.</li>
+      <li>While a run is active, the app sends its last known position to the dispatcher every <b>60 seconds</b>, so the board keeps tracking between stops.</li>
+      <li><b>Capture</b> records the current location immediately, even mid-drive or mid-pause.</li>
+      <li><b>Camera</b> takes a picture and offers the cloud-storage picker (see Photos below).</li>
+      <li><b>End</b> stops the run and opens the export panel: share, download, or copy the CSV, plus Google Maps and Apple Maps links for the route.</li>
+    </ol>
+    <p>Each button plays a short sound. Turn sounds off in Settings.</p>
+    <div class="warn"><b>Keep the app in front.</b> Mobile browsers pause GPS when the page is in the background or the screen locks. The app requests a screen wake lock and warns when the page is hidden.</div>
+  </section>
+
+  <section class="card" id="rule">
+    <h2><span class="num">3</span>When stops are saved</h2>
+    <p>A stop is written to the route only when all of these are true:</p>
+    <ul>
+      <li>Start was pressed and the run has not ended.</li>
+      <li>Pause is not active.</li>
+      <li><b>Capture</b> was pressed, or the device has been <b>stationary for 10 or more seconds</b> after having moved.</li>
+    </ul>
+    <p>After a stop is recorded, the app waits until you move again and then stop for 10 seconds before saving the next one, so parking does not fill the route with near-duplicate points.</p>
+  </section>
+
+  <section class="card" id="settings">
+    <h2><span class="num">4</span>Driver settings</h2>
+    <ul>
+      <li><b>Truck name</b> labels the app, the CSV file, photos, and this truck on the dispatch board.</li>
+      <li><b>Relay URL</b> is where positions are sent. It defaults to <b>api.php</b>, the relay file beside the app; leave it as is unless dispatch gives you another address.</li>
+      <li><b>Relay key</b> is only needed when the relay is private. Type the same key the dispatcher uses (see Relay key &amp; privacy).</li>
+      <li><b>Google Maps key</b> is optional. With one, stop addresses are more precise; without one, addresses come from Photon and OpenStreetMap.</li>
+      <li><b>Sounds</b> toggles the button clicks.</li>
+    </ul>
+    <p>The footer shows <b>Dispatcher link</b> state, so you can tell whether this truck is reaching the board.</p>
+  </section>
+
+  <section class="card" id="csv">
+    <h2><span class="num">5</span>The CSV</h2>
+    <p>End creates one CSV per run, named with the truck, weekday, and start time:</p>
+    <div class="code">Truck Name - Wednesday - 2026-12-10-14-32.csv</div>
+    <p>Columns: <b>Timestamp, Latitude, Longitude, Address, Source, Accuracy (m), Speed (m/s)</b>. Timestamps are local ISO times.</p>
+    <p>The requested name used <b>/</b> separators. Slashes are illegal in file names on Android, iOS, and Windows, so the app uses dashes in the same order. The file content is exactly as specified.</p>
+    <div class="note"><b>Excel:</b> the file is UTF-8 with a BOM and CRLF line endings, so it opens cleanly with accents intact.</div>
+  </section>
+
+  <section class="card" id="photo">
+    <h2><span class="num">6</span>Photos</h2>
+    <p>Photos are named <b>Truck Name - Day - YYYY-MM-DD-HH-MM.jpg</b>, with the device's own extension preserved.</p>
+    <ul>
+      <li>The Camera button opens the same storage picker used across the site: Google Drive, OneDrive, Dropbox, iCloud Drive, pCloud, Proton Drive, or a local folder.</li>
+      <li>On desktop Chrome, <b>Local folder</b> writes straight into the folder you choose and remembers it.</li>
+      <li>On Android and iOS the browser cannot write folders, so the app opens the system share sheet (Drive, Photos, email, and so on) and says so honestly.</li>
+    </ul>
+  </section>
+
+  <section class="card blue" id="dispatch">
+    <h2><span class="num">7</span>Dispatch board</h2>
+    <ul>
+      <li>It checks the relay every <b>5 seconds</b> and pauses while the tab is hidden. <kbd>Auto</kbd> toggles that refresh; <kbd>Refresh</kbd> checks once now.</li>
+      <li>Each truck is a labeled pin with its trail. Sidebar cards show status, last seen, address, speed, accuracy, and coordinates, with <b>Center</b> and <b>Google Maps</b> actions.</li>
+      <li>A truck that has stopped, or stopped reporting, keeps its pin with its name and the time of its last broadcast shown above the icon.</li>
+      <li><kbd>Fit</kbd> zooms to all trucks. The search box filters the list by name.</li>
+      <li><kbd>Load CSV</kbd> plots a route exported by a driver; the file name becomes the truck name and the last row is the current position. <kbd>Live</kbd> returns to the relay.</li>
+      <li>With no trucks reporting, the board offers <b>Show demo trucks</b> to preview the layout without a relay.</li>
+      <li><kbd>Key</kbd> stores the relay key in this browser only. <kbd>Google</kbd> adds a Google Maps API key for the base map; if Google rejects it, the board falls back to the keyless Esri satellite map.</li>
+    </ul>
+    <p>Status colors:</p>
+    <ul class="legend">
+      <li><span class="swatch green"></span> Green: recording a run right now.</li>
+      <li><span class="swatch amber"></span> Amber: paused.</li>
+      <li><span class="swatch gray"></span> Gray: not running, or no recent report.</li>
+    </ul>
+  </section>
+
+  <section class="card blue" id="privacy">
+    <h2><span class="num">8</span>Relay key &amp; privacy</h2>
+    <p>Live positions are sensitive. The relay is private when a <b>secret.txt</b> key exists on the server and is shared only with dispatch staff.</p>
+    <ul>
+      <li>With a key set, the relay answers <b>401 Key needed</b> until the same key is entered in the driver Settings and the dispatcher's <kbd>Key</kbd> dialog.</li>
+      <li>Neither app stores the key anywhere except this browser.</li>
+      <li>The pages are <b>noindex, nofollow</b>, responses are sent <b>no-store</b>, positions expire after <b>7 days</b>, trails after <b>12 hours</b>, and at most <b>240 trail points</b> are kept per truck.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="install">
+    <h2><span class="num">9</span>Install on a phone</h2>
+    <ul>
+      <li><b>Android (Chrome):</b> open the site, menu, then <b>Install app</b> or <b>Add to Home screen</b>.</li>
+      <li><b>Android app file:</b> download <a href="RouteTracker.apk" download>RouteTracker.apk</a>, tap it, and allow <b>Install unknown apps</b> for the browser. It runs this same website full screen, so updates from the site arrive automatically.</li>
+      <li><b>iPhone (Safari):</b> Share, then <b>Add to Home Screen</b>. Apple does not allow installing app files from a website.</li>
+      <li><b>iPhone / iPad app file:</b> download <a href="RouteTracker.ipa" download>RouteTracker.ipa</a>. It is an unsigned build, so it installs only through a sideloading tool that signs it with your Apple ID (for example on a computer) &mdash; not directly from Safari.</li>
+    </ul>
+    <div class="warn"><b>HTTPS is required for GPS.</b> Browsers only share location on <b>https://</b> pages (or localhost), so whichever server hosts this app must use HTTPS.</div>
+  </section>
+
+  <section class="card" id="trouble">
+    <h2><span class="num">10</span>Troubleshooting</h2>
+    <ul>
+      <li><b>Relay unreachable</b>: api.php is not next to the page, PHP is not running, or a redirect dropped the request. Open <b>routetracker/api.php</b> directly to check.</li>
+      <li><b>Key needed (401)</b>: secret.txt exists. Enter the same key in the driver Settings and the dispatcher's Key dialog. Scripts can send it as <b>?key=</b> or the <b>X-RouteTracker-Key</b> header.</li>
+      <li><b>No GPS prompt</b>: the page is on http:// instead of https://. Use the HTTPS address.</li>
+      <li><b>Truck stays stale</b>: the phone browser is backgrounded, the screen is locked, or the relay URL or key in Settings is wrong. Check the driver footer's <b>Dispatcher link</b> state.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <div class="links">
+      <a href="routetracker.html">Driver app</a>
+      <a href="dashboard.html">Operator board</a>
+      <a href="index.html">Home</a>
+    </div>
+  </footer>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,2077 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RouteTracker</title>
+<meta name="theme-color" content="#0a0f1a">
+<meta name="description" content="RouteTracker records truck route stop addresses with timestamps, GPS coordinates and photos, then exports a CSV."""
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RouteTracker">
+<link rel="manifest" href="tracker.webmanifest">
+<link rel="icon" href="favicon.png" sizes="32x32">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+  :root {
+    --bg: #0a0f1a;
+    --bg-soft: #0f1725;
+    --panel: #121b2b;
+    --panel-2: #172237;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --text: #e9eff8;
+    --muted: #93a2b8;
+    --dim: #64748b;
+    --green: #2ee07a;
+    --green-deep: #0f9d58;
+    --red: #ff5a63;
+    --red-deep: #c0212b;
+    --amber: #f5a524;
+    --blue: #3fa9ff;
+    --violet: #a78bfa;
+    --radius: 20px;
+    --shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    min-height: 100dvh;
+    background:
+      radial-gradient(1200px 600px at 50% -10%, rgba(46, 224, 122, 0.10), transparent 60%),
+      radial-gradient(900px 500px at 110% 20%, rgba(63, 169, 255, 0.08), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; touch-action: manipulation; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .app { max-width: 560px; margin: 0 auto; padding: calc(10px + var(--safe-top)) 14px calc(28px + var(--safe-bottom)); }
+
+  /* ---------- top bar ---------- */
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 6px 2px 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand img { width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .brand h1 { font-size: 19px; letter-spacing: .2px; margin: 0; white-space: nowrap; }
+  .brand h1 span { color: var(--green); }
+  @media (max-width: 440px) {
+    .brand h1 { display: none; }
+  }
+  .truck-chip {
+    margin-left: auto; display: flex; align-items: center; gap: 7px; max-width: 42vw; min-width: 0;
+    padding: 7px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line);
+    font-size: 13px; font-weight: 600; color: var(--muted); overflow: hidden;
+  }
+  .truck-chip strong { color: var(--text); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .truck-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
+  .truck-chip.active .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .icon-btn {
+    flex: none; width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--muted); display: grid; place-items: center; font-size: 18px;
+    text-decoration: none;
+    transition: background .15s, color .15s, transform .1s;
+  }
+  .icon-btn:hover { background: var(--panel-2); color: var(--text); }
+  .icon-btn:active { transform: scale(.94); }
+
+  /* ---------- hero + main button ---------- */
+  .hero { position: relative; padding: 6px 0 2px; }
+  .main-btn {
+    position: relative; width: 100%; min-height: 168px; border: 0; border-radius: 30px;
+    font-size: clamp(36px, 11vw, 46px); font-weight: 900; letter-spacing: 4px;
+    color: #05130b; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    transition: transform .12s ease, filter .15s ease, box-shadow .2s ease;
+    user-select: none;
+  }
+  .main-btn .sub { font-size: 12px; font-weight: 700; letter-spacing: 1.6px; opacity: .62; text-transform: uppercase; }
+  .main-btn.start {
+    background: linear-gradient(160deg, #43f28c 0%, var(--green) 45%, #12b45c 100%);
+    box-shadow: 0 24px 60px rgba(46, 224, 122, .28), inset 0 1px 0 rgba(255,255,255,.45);
+  }
+  .main-btn.end {
+    background: linear-gradient(160deg, #ff7a80 0%, var(--red) 45%, #d92b35 100%);
+    color: #1a0406;
+    box-shadow: 0 24px 60px rgba(255, 90, 99, .26), inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  .main-btn:active { transform: scale(.985); }
+  .main-btn:disabled { filter: grayscale(.5) brightness(.7); }
+  .main-btn .pulse {
+    position: absolute; inset: -6px; border-radius: 34px; border: 2px solid rgba(46,224,122,.5);
+    opacity: 0; pointer-events: none;
+  }
+  .main-btn.end .pulse { border-color: rgba(255,90,99,.5); animation: pulse 2.2s ease-out infinite; }
+  @keyframes pulse { 0% { opacity: .7; transform: scale(.99); } 100% { opacity: 0; transform: scale(1.04); } }
+
+  .status-row { display: flex; align-items: center; gap: 8px; justify-content: center; margin: 14px 0 4px; font-size: 14px; font-weight: 700; letter-spacing: .3px; color: var(--muted); }
+  .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); }
+  .status-dot.rec { background: var(--green); box-shadow: 0 0 10px var(--green); animation: blink 1.6s ease-in-out infinite; }
+  .status-dot.paused { background: var(--amber); box-shadow: 0 0 10px rgba(245,165,36,.7); }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .status-text.rec { color: var(--green); }
+  .status-text.paused { color: var(--amber); }
+
+  .gps-line { text-align: center; color: var(--muted); font-size: 13px; min-height: 20px; padding: 0 6px; }
+  .gps-line b { color: var(--text); font-weight: 600; }
+  .current-addr { text-align: center; color: var(--dim); font-size: 12.5px; min-height: 18px; margin-top: 2px; padding: 0 8px; }
+
+  /* ---------- controls ---------- */
+  .controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .ctl-btn {
+    min-height: 78px; border-radius: var(--radius); border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); font-weight: 800; font-size: 16px; letter-spacing: .4px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    transition: transform .1s, background .15s, border-color .15s;
+  }
+  .ctl-btn .ico { font-size: 22px; line-height: 1; }
+  .ctl-btn:active:not(:disabled) { transform: scale(.96); }
+  .ctl-btn:disabled { opacity: .38; }
+  #pauseBtn.active { border-color: rgba(245,165,36,.55); color: var(--amber); background: rgba(245,165,36,.08); }
+  #captureBtn { border-color: rgba(63,169,255,.35); }
+  #captureBtn .ico { color: var(--blue); }
+  #photoBtn { border-color: rgba(167,139,250,.35); }
+  #photoBtn .ico { color: var(--violet); }
+
+  /* ---------- stats ---------- */
+  .stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px;
+  }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 11px 12px; }
+  .stat .k { font-size: 10.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); }
+  .stat .v { font-size: 20px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat .v small { font-size: 12px; color: var(--muted); font-weight: 600; }
+  #dwellBarWrap { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.06); overflow: hidden; display: none; }
+  #dwellBarWrap.show { display: block; }
+  #dwellBar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--green), #9ff7c4); transition: width .25s linear; }
+
+  /* ---------- route list ---------- */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-top: 14px; overflow: hidden; }
+  .card-head { display: flex; align-items: center; gap: 8px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+  .card-head h2 { margin: 0; font-size: 14px; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+  .card-head .count { margin-left: auto; font-size: 12px; font-weight: 800; color: var(--text); background: var(--panel-2); border-radius: 999px; padding: 3px 10px; }
+  .point-list { list-style: none; margin: 0; padding: 0; max-height: 244px; overflow-y: auto; }
+  .point-list li { display: grid; grid-template-columns: 46px 1fr auto; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); align-items: start; }
+  .point-list li:last-child { border-bottom: 0; }
+  .point-list .num { width: 30px; height: 30px; border-radius: 50%; background: rgba(46,224,122,.12); color: var(--green); display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+  .point-list .addr { font-size: 13.5px; line-height: 1.35; color: var(--text); word-break: break-word; }
+  .point-list .meta { font-size: 11.5px; color: var(--dim); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .src-chip { font-size: 9.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; border-radius: 6px; padding: 3px 7px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
+  .src-chip.manual { color: var(--blue); background: rgba(63,169,255,.12); }
+  .empty { padding: 22px 16px; color: var(--dim); text-align: center; font-size: 13.5px; }
+  .link-row { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .link-btn { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-weight: 700; font-size: 13.5px; }
+  .link-btn:active { transform: scale(.97); }
+  .link-btn.ghost { background: transparent; color: var(--muted); }
+
+  /* photo strip */
+  .photo-strip { display: flex; gap: 8px; padding: 12px 14px; overflow-x: auto; }
+  .photo-thumb { position: relative; flex: none; width: 72px; height: 72px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--panel-2); padding: 0; }
+  .photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-thumb .badge { position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); }
+  .photo-thumb .badge.sent { background: var(--green); }
+  .photo-strip .empty { padding: 10px 2px; }
+
+  /* ---------- modals ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 1000; display: none; align-items: flex-end; justify-content: center;
+    background: rgba(3, 7, 14, .66); backdrop-filter: blur(5px); padding: 0;
+  }
+  .overlay.open { display: flex; }
+  @media (min-width: 640px) { .overlay { align-items: center; padding: 24px; } }
+  .sheet {
+    width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto; background: var(--bg-soft);
+    border: 1px solid var(--line-strong); border-radius: 24px 24px 0 0;
+    padding: 20px 18px calc(20px + var(--safe-bottom)); box-shadow: var(--shadow);
+    animation: sheetUp .22s ease-out;
+  }
+  @media (min-width: 640px) { .sheet { border-radius: 22px; padding-bottom: 20px; } }
+  @keyframes sheetUp { from { transform: translateY(26px); opacity: .6; } to { transform: translateY(0); opacity: 1; } }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  .sheet-head h2 { margin: 0; font-size: 19px; letter-spacing: .2px; }
+  .sheet-close { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 22px; line-height: 1; }
+  .sheet p { color: var(--muted); font-size: 13.5px; }
+  .field { margin-top: 13px; }
+  .field label { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
+  .field input[type=text], .field input[type=password], .field input[type=url], .field input[type=tel] {
+    width: 100%; min-height: 50px; border-radius: 13px; border: 1px solid var(--line-strong); background: var(--panel);
+    padding: 0 14px; font-size: 16px; color: var(--text);
+  }
+  .field input::placeholder { color: #52627a; }
+  .field .hint { font-size: 11.5px; color: var(--dim); margin-top: 5px; line-height: 1.4; }
+  .btn-row { display: grid; gap: 9px; margin-top: 16px; }
+  .btn-row.two { grid-template-columns: 1fr 1fr; }
+  .btn {
+    min-height: 54px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--panel-2);
+    color: var(--text); font-weight: 800; font-size: 15.5px; letter-spacing: .3px; padding: 0 16px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+    transition: transform .1s, filter .15s, background .15s;
+  }
+  .btn:active { transform: scale(.975); }
+  .btn:disabled { opacity: .4; }
+  .btn.primary { background: linear-gradient(160deg, #43f28c, #14b45c); color: #04170c; border-color: transparent; }
+  .btn.danger { background: linear-gradient(160deg, #ff7a80, #d92b35); color: #1c0507; border-color: transparent; }
+  .btn.blue { background: linear-gradient(160deg, #66bcff, #1f7fd6); color: #04121f; border-color: transparent; }
+  .btn.ghost { background: transparent; color: var(--muted); }
+  .btn.small { min-height: 42px; font-size: 13px; border-radius: 11px; padding: 0 12px; }
+  .btn .ico { font-size: 18px; }
+
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+  .toggle-row .t { font-weight: 700; font-size: 14px; }
+  .toggle-row .d { font-size: 12px; color: var(--dim); margin-top: 2px; }
+  .switch { position: relative; width: 52px; height: 30px; flex: none; }
+  .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; }
+  .switch .track { position: absolute; inset: 0; border-radius: 999px; background: #2a3850; transition: background .15s; pointer-events: none; }
+  .switch .knob { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .16s; pointer-events: none; }
+  .switch input:checked ~ .track { background: var(--green-deep); }
+  .switch input:checked ~ .knob { transform: translateX(22px); }
+
+  /* provider grid (matches treeview sync modal) */
+  .providers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .provider {
+    min-height: 48px; padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 11px;
+    background: var(--panel); color: var(--text); font-weight: 700; font-size: 13.5px; text-align: left;
+    transition: background .15s, border-color .15s;
+  }
+  .provider:hover { background: var(--panel-2); }
+  .provider.selected { border-color: var(--blue); background: rgba(63,169,255,.12); box-shadow: inset 0 0 0 1px var(--blue); }
+  .instructions { margin-top: 12px; padding: 11px 13px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .instructions a { color: var(--blue); }
+  .folder-row { display: flex; gap: 8px; margin-top: 12px; }
+  .folder-row input { flex: 1; min-width: 0; min-height: 48px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); padding: 0 12px; font-size: 14px; color: var(--muted); }
+  .status-line { margin-top: 11px; font-size: 12.5px; min-height: 18px; color: var(--dim); }
+  .status-line.error { color: var(--red); }
+  .status-line.ok { color: var(--green); }
+
+  /* summary / export */
+  .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 4px; }
+  .summary-grid .stat { background: var(--panel); }
+  .file-name { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px dashed var(--line-strong); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--text); word-break: break-all; }
+  .file-name small { display: block; color: var(--dim); font-family: inherit; margin-top: 5px; }
+  .route-stops { margin: 10px 0 0; padding: 0; list-style: none; counter-reset: stop; max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; }
+  .route-stops li { counter-increment: stop; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; min-width: 0; }
+  .route-stops li > div { min-width: 0; }
+  .route-stops li:last-child { border-bottom: 0; }
+  .route-stops li::before { content: counter(stop); width: 22px; height: 22px; border-radius: 50%; background: var(--panel-2); color: var(--muted); display: grid; place-items: center; font-size: 10.5px; font-weight: 800; }
+  .route-stops .stop-actions { display: flex; gap: 6px; }
+  .stop-actions a { color: var(--blue); text-decoration: none; font-size: 11px; font-weight: 700; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; }
+  .route-stops .addr-mini { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+  /* history */
+  .hist-list { list-style: none; margin: 8px 0 0; padding: 0; }
+  .hist-list li { border: 1px solid var(--line); border-radius: 14px; padding: 12px 13px; margin-top: 8px; background: var(--panel); }
+  .hist-list .top { display: flex; align-items: center; gap: 8px; }
+  .hist-list .top b { font-size: 14.5px; }
+  .hist-list .top span { margin-left: auto; font-size: 11.5px; color: var(--dim); }
+  .hist-list .sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .hist-list .acts { display: flex; gap: 7px; margin-top: 9px; flex-wrap: wrap; }
+  .hist-list .acts .btn { min-height: 38px; font-size: 12px; flex: 1; }
+
+  /* photo modal */
+  .photo-preview { width: 100%; max-height: 46dvh; object-fit: contain; border-radius: 14px; background: #000; margin-top: 12px; display: block; }
+  .photo-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; color: var(--muted); word-break: break-all; margin-top: 10px; }
+
+  /* toast */
+  #toast {
+    position: fixed; left: 50%; bottom: calc(18px + var(--safe-bottom)); transform: translateX(-50%) translateY(16px);
+    max-width: 92vw; padding: 11px 16px; border-radius: 12px; background: #1d2a40; border: 1px solid var(--line-strong);
+    color: var(--text); font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow); opacity: 0; pointer-events: none;
+    transition: opacity .18s, transform .18s; z-index: 1200; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+  .note { font-size: 12px; color: var(--dim); line-height: 1.5; margin-top: 10px; }
+  .badge-ok { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--green); }
+  .badge-ok::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="">
+      <h1>Route<span>Tracker</span></h1>
+    </div>
+    <button id="truckChip" class="truck-chip" type="button" title="Change truck name">
+      <span class="dot"></span><strong id="truckChipName">No truck</strong>
+    </button>
+    <a class="icon-btn" href="help.html" aria-label="Help" title="Help">?</a>
+    <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings" title="Settings">&#9881;</button>
+  </header>
+
+  <main>
+    <section class="hero" aria-label="Recording control">
+      <button id="startStopBtn" class="main-btn start" type="button">
+        <span class="pulse"></span>
+        <span id="mainLabel">START</span>
+        <span id="mainSub" class="sub">Begin recording</span>
+      </button>
+
+      <div class="status-row" role="status" aria-live="polite">
+        <span id="statusDot" class="status-dot"></span>
+        <span id="statusText" class="status-text">Standby</span>
+      </div>
+      <div id="gpsLine" class="gps-line">Waiting for GPS&hellip;</div>
+      <div id="currentAddr" class="current-addr"></div>
+    </section>
+
+    <section class="controls" aria-label="Route controls">
+      <button id="pauseBtn" class="ctl-btn" type="button" disabled>
+        <span class="ico" id="pauseIco">&#10074;&#10074;</span><span id="pauseLabel">Pause</span>
+      </button>
+      <button id="captureBtn" class="ctl-btn" type="button" disabled>
+        <span class="ico">&#9673;</span><span>Capture</span>
+      </button>
+      <button id="photoBtn" class="ctl-btn" type="button" disabled>
+        <span class="ico">&#128247;</span><span>Camera</span>
+      </button>
+    </section>
+
+    <section class="stats" aria-label="Run statistics">
+      <div class="stat"><div class="k">Elapsed</div><div class="v" id="statElapsed">0:00</div></div>
+      <div class="stat"><div class="k">Stops</div><div class="v" id="statPoints">0</div></div>
+      <div class="stat"><div class="k">Dwell</div><div class="v" id="statDwell">--</div></div>
+      <div id="dwellBarWrap"><div id="dwellBar"></div></div>
+    </section>
+
+    <section class="card" aria-label="Recorded stops">
+      <div class="card-head">
+        <h2>Route stops</h2>
+        <span class="count" id="listCount">0</span>
+      </div>
+      <ul id="pointList" class="point-list"></ul>
+      <div class="link-row">
+        <button id="openRouteBtn" class="link-btn" type="button">Open route in Google Maps</button>
+        <button id="historyBtn" class="link-btn ghost" type="button">Past routes</button>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Photos">
+      <div class="card-head">
+        <h2>Photos</h2>
+        <span class="count" id="photoCount">0</span>
+      </div>
+      <div id="photoStrip" class="photo-strip"><div class="empty">No photos yet</div></div>
+    </section>
+
+    <p class="note" id="footNote"></p>
+  </main>
+</div>
+
+<input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
+
+<!-- Truck name modal -->
+<div id="nameOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="nameTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="nameTitle">Name this truck</h2>
+    </div>
+    <p>RouteTracker writes the truck name into every file name and the dispatcher map. You can change it later in Settings.</p>
+    <div class="field">
+      <label for="nameInput">Truck name</label>
+      <input id="nameInput" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Truck 12 - Dan">
+    </div>
+    <div class="btn-row">
+      <button id="nameSave" class="btn primary" type="button">Save and continue</button>
+      <button id="nameCancel" class="btn ghost" type="button">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Resume modal -->
+<div id="resumeOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="resumeTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="resumeTitle">Unfinished run</h2>
+    </div>
+    <p id="resumeText"></p>
+    <div class="btn-row">
+      <button id="resumeRun" class="btn primary" type="button">Resume recording</button>
+      <button id="resumeFinish" class="btn" type="button">Finish &amp; export</button>
+      <button id="resumeDiscard" class="btn ghost" type="button">Discard run</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div id="settingsOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="settingsTitle">Settings</h2>
+      <button class="sheet-close" type="button" data-close="settingsOverlay" aria-label="Close">&times;</button>
+    </div>
+
+    <div class="field">
+      <label for="setTruck">Truck name</label>
+      <input id="setTruck" type="text" maxlength="40" autocomplete="off">
+    </div>
+
+    <div class="field">
+      <label for="setGoogleKey">Google Maps API key (optional)</label>
+      <input id="setGoogleKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza&hellip;">
+      <div class="hint">With a key, stops use Google Maps Geocoding for the closest address and the dispatcher page can draw a real Google map. Without one, RouteTracker uses OpenStreetMap place lookups and an Esri satellite map, free and key-free.</div>
+    </div>
+
+    <div class="field">
+      <label for="setRelayUrl">Dispatcher relay URL</label>
+      <input id="setRelayUrl" type="url" autocomplete="off" spellcheck="false" placeholder="api.php or https://example.com/routetracker/api.php">
+      <div class="hint">The app posts its last known position here so <b>dashboard.html</b> can show this truck live. Leave <b>api.php</b> when this folder is hosted on your server.</div>
+    </div>
+
+    <div class="field">
+      <label for="setRelayKey">Relay key (optional)</label>
+      <input id="setRelayKey" type="password" autocomplete="off" spellcheck="false" placeholder="matches secret.txt on the server">
+    </div>
+
+    <div class="toggle-row">
+      <div>
+        <div class="t">Button sounds</div>
+        <div class="d">Soft confirmation tone on every press</div>
+      </div>
+      <label class="switch">
+        <input id="setSound" type="checkbox" checked>
+        <span class="track"></span><span class="knob"></span>
+      </label>
+    </div>
+
+    <div class="toggle-row">
+      <div>
+        <div class="t">Cloud photo folder</div>
+        <div class="d" id="cloudState">Not connected</div>
+      </div>
+      <button id="connectCloudBtn" class="btn small" type="button">Connect</button>
+    </div>
+
+    <div class="btn-row">
+      <button id="settingsSave" class="btn primary" type="button">Save settings</button>
+      <button id="installBtn" class="btn" type="button" hidden>Install RouteTracker</button>
+      <button class="btn ghost" type="button" data-close="settingsOverlay">Close</button>
+    </div>
+    <p class="note" id="relayNote">Dispatcher link: not configured.</p>
+  </div>
+</div>
+
+<!-- Cloud sync modal (mirrors treeview sync modal) -->
+<div id="cloudOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="cloudTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="cloudTitle">Cloud storage</h2>
+      <button class="sheet-close" type="button" data-close="cloudOverlay" aria-label="Close">&times;</button>
+    </div>
+    <p id="cloudLead">Sign in to your provider, then connect the cloud folder that RouteTracker should save into.</p>
+    <div id="cloudProviders" class="providers" role="listbox" aria-label="Cloud storage provider">
+      <button class="provider" type="button" data-provider="Apple iCloud" data-url="https://www.icloud.com/">Apple iCloud</button>
+      <button class="provider" type="button" data-provider="Dropbox" data-url="https://www.dropbox.com/login">Dropbox</button>
+      <button class="provider" type="button" data-provider="Google Drive" data-url="https://drive.google.com/">Google Drive</button>
+      <button class="provider" type="button" data-provider="Microsoft OneDrive" data-url="https://onedrive.live.com/">Microsoft OneDrive</button>
+      <button class="provider" type="button" data-provider="pCloud" data-url="https://my.pcloud.com/">pCloud</button>
+      <button class="provider" type="button" data-provider="Proton Drive" data-url="https://drive.proton.me/">Proton Drive</button>
+      <button class="provider" type="button" data-provider="Local folder" data-url="">Local folder</button>
+    </div>
+    <div class="instructions">
+      <p id="cloudInstructions" style="margin:0 0 7px"></p>
+      <a id="cloudOpenProvider" href="#" target="_blank" rel="noopener" style="font-weight:700">Open provider sign-in</a>
+    </div>
+    <div class="folder-row">
+      <input id="cloudPath" type="text" readonly placeholder="No folder connected">
+      <button id="cloudChoose" class="btn small blue" type="button">Choose folder&hellip;</button>
+    </div>
+    <div id="cloudStatus" class="status-line" role="status"></div>
+    <div class="btn-row" id="cloudActions"></div>
+    <p class="note" id="cloudNote"></p>
+  </div>
+</div>
+
+<!-- Photo modal -->
+<div id="photoOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="photoTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="photoTitle">Route photo</h2>
+      <button class="sheet-close" type="button" data-close="photoOverlay" aria-label="Close">&times;</button>
+    </div>
+    <img id="photoPreview" class="photo-preview" alt="Captured route photo">
+    <div id="photoFileName" class="photo-name"></div>
+    <div class="btn-row">
+      <button id="photoUpload" class="btn primary" type="button">Upload to cloud folder</button>
+      <button id="photoShare" class="btn blue" type="button">Share / send photo</button>
+      <button id="photoDelete" class="btn ghost" type="button">Delete photo</button>
+    </div>
+  </div>
+</div>
+
+<!-- Export / end modal -->
+<div id="exportOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="exportTitle">Run complete</h2>
+      <button class="sheet-close" type="button" data-close="exportOverlay" aria-label="Close">&times;</button>
+    </div>
+    <p>Your route spreadsheet is ready to send by SMS, email, or any app on this device.</p>
+    <div class="summary-grid">
+      <div class="stat"><div class="k">Stops</div><div class="v" id="expPoints">0</div></div>
+      <div class="stat"><div class="k">Duration</div><div class="v" id="expDuration">0:00</div></div>
+      <div class="stat"><div class="k">Started</div><div class="v" id="expStarted" style="font-size:14px;padding-top:4px">--</div></div>
+    </div>
+    <div class="file-name" id="expFileName"></div>
+    <div class="btn-row two">
+      <button id="expShare" class="btn primary" type="button"><span class="ico">&#10148;</span> Send CSV</button>
+      <button id="expCloud" class="btn" type="button"><span class="ico">&#9729;</span> Save to cloud</button>
+    </div>
+    <div class="btn-row two">
+      <button id="expDownload" class="btn ghost" type="button">Download copy</button>
+      <button id="expCopy" class="btn ghost" type="button">Copy CSV</button>
+    </div>
+
+    <h2 style="font-size:14px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin:20px 0 0">Route playlist</h2>
+    <p style="margin:6px 0 0">Open the stops in one route, or navigate stop by stop. Apple Maps accepts one destination per link, so each stop has its own buttons.</p>
+    <div id="expLegs" class="legs"></div>
+    <ul id="expStops" class="route-stops"></ul>
+    <div class="btn-row">
+      <button class="btn ghost" type="button" data-close="exportOverlay">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- History modal -->
+<div id="historyOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="historyTitle">Past routes</h2>
+      <button class="sheet-close" type="button" data-close="historyOverlay" aria-label="Close">&times;</button>
+    </div>
+    <p>Saved on this device. Re-send any route's CSV or reopen its playlist.</p>
+    <ul id="historyList" class="hist-list"></ul>
+    <div class="btn-row">
+      <button class="btn ghost" type="button" data-close="historyOverlay">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============================== constants ============================== */
+  var LS_SETTINGS = 'rt.settings.v1';
+  var LS_SESSION = 'rt.session.v1';
+  var LS_HISTORY = 'rt.history.v1';
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var DWELL_MS = 10000;
+  var MOVE_M = 25;
+  var RELAY_HEARTBEAT_MS = 60000;
+  var NOMINATIM_GAP_MS = 1200;
+
+  var PROVIDER_STEPS = {
+    'Apple iCloud': 'Sign in to iCloud and turn on iCloud Drive, then connect your iCloud Drive folder below. On iPhone, use Share / send photo and pick iCloud Drive.',
+    'Dropbox': 'Sign in to Dropbox and install the Dropbox app or desktop folder, then connect it below. On iPhone, use Share / send photo and pick Dropbox.',
+    'Google Drive': 'Sign in to Google Drive and install Drive for desktop, then connect your Drive folder below. On Android, use Share / send photo and pick Drive.',
+    'Microsoft OneDrive': 'Sign in to OneDrive and install the OneDrive app or desktop folder, then connect it below. On iPhone, use Share / send photo and pick OneDrive.',
+    'pCloud': 'Sign in to pCloud and install pCloud Drive, then connect the pCloud folder below. On mobile, use Share / send photo and pick pCloud.',
+    'Proton Drive': 'Sign in to Proton Drive and install Proton Drive for desktop, then connect the folder below. On mobile, use Share / send photo and pick Proton Drive.',
+    'Local folder': 'Choose any folder on this computer. On a phone, use Share / send photo and pick Files or your cloud app instead.'
+  };
+
+  /* ============================== state ============================== */
+  var settings = loadSettings();
+  var state = {
+    started: false,
+    paused: false,
+    startedAt: 0,
+    session: null,
+    lastFix: null,
+    anchor: null,
+    dwellSince: null,
+    armed: false,
+    recording: false,
+    watchId: null,
+    env: null,
+    wakeLock: null,
+    lastGeoLookupAt: 0,
+    lastGeoLat: null,
+    lastGeoLng: null,
+    lastNominatimAt: 0,
+    relayOk: null,
+    relayTimer: null,
+    tickTimer: null,
+    photos: [],
+    pendingPhoto: null,
+    previewSession: null,
+    installPrompt: null,
+    cloudMode: 'setup',
+    cloudProvider: 'Local folder',
+    dirHandle: null,
+    currentAddress: ''
+  };
+
+  /* ============================== dom ============================== */
+  function $(id) { return document.getElementById(id); }
+  var el = {
+    startStopBtn: $('startStopBtn'), mainLabel: $('mainLabel'), mainSub: $('mainSub'),
+    statusDot: $('statusDot'), statusText: $('statusText'), gpsLine: $('gpsLine'), currentAddr: $('currentAddr'),
+    pauseBtn: $('pauseBtn'), pauseLabel: $('pauseLabel'), pauseIco: $('pauseIco'),
+    captureBtn: $('captureBtn'), photoBtn: $('photoBtn'), photoInput: $('photoInput'),
+    statElapsed: $('statElapsed'), statPoints: $('statPoints'), statDwell: $('statDwell'),
+    dwellBarWrap: $('dwellBarWrap'), dwellBar: $('dwellBar'),
+    pointList: $('pointList'), listCount: $('listCount'), openRouteBtn: $('openRouteBtn'),
+    historyBtn: $('historyBtn'), photoStrip: $('photoStrip'), photoCount: $('photoCount'),
+    truckChip: $('truckChip'), truckChipName: $('truckChipName'), settingsBtn: $('settingsBtn'),
+    toast: $('toast'), footNote: $('footNote'),
+    nameOverlay: $('nameOverlay'), nameInput: $('nameInput'), nameSave: $('nameSave'), nameCancel: $('nameCancel'),
+    resumeOverlay: $('resumeOverlay'), resumeText: $('resumeText'), resumeRun: $('resumeRun'),
+    resumeFinish: $('resumeFinish'), resumeDiscard: $('resumeDiscard'),
+    settingsOverlay: $('settingsOverlay'), setTruck: $('setTruck'), setGoogleKey: $('setGoogleKey'),
+    setRelayUrl: $('setRelayUrl'), setRelayKey: $('setRelayKey'), setSound: $('setSound'),
+    settingsSave: $('settingsSave'), installBtn: $('installBtn'), connectCloudBtn: $('connectCloudBtn'),
+    cloudState: $('cloudState'), relayNote: $('relayNote'),
+    cloudOverlay: $('cloudOverlay'), cloudLead: $('cloudLead'), cloudProviders: $('cloudProviders'),
+    cloudInstructions: $('cloudInstructions'), cloudOpenProvider: $('cloudOpenProvider'),
+    cloudPath: $('cloudPath'), cloudChoose: $('cloudChoose'), cloudStatus: $('cloudStatus'),
+    cloudActions: $('cloudActions'), cloudNote: $('cloudNote'),
+    photoOverlay: $('photoOverlay'), photoPreview: $('photoPreview'), photoFileName: $('photoFileName'),
+    photoUpload: $('photoUpload'), photoShare: $('photoShare'), photoDelete: $('photoDelete'),
+    exportOverlay: $('exportOverlay'), expPoints: $('expPoints'), expDuration: $('expDuration'),
+    expStarted: $('expStarted'), expFileName: $('expFileName'), expShare: $('expShare'),
+    expCloud: $('expCloud'), expDownload: $('expDownload'), expCopy: $('expCopy'),
+    expLegs: $('expLegs'), expStops: $('expStops'),
+    historyOverlay: $('historyOverlay'), historyList: $('historyList')
+  };
+
+  /* ============================== sound ============================== */
+  var audio = { ctx: null, master: null };
+  function audioCtx() {
+    if (!settings.sound) return null;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audio.ctx) {
+      try {
+        audio.ctx = new AC();
+        audio.master = audio.ctx.createGain();
+        audio.master.gain.value = 0.32;
+        audio.master.connect(audio.ctx.destination);
+      } catch (e) { return null; }
+    }
+    if (audio.ctx.state === 'suspended') { try { audio.ctx.resume(); } catch (e) {} }
+    return audio.ctx;
+  }
+  function tone(freq, dur, opts) {
+    var ctx = audioCtx();
+    if (!ctx) return;
+    opts = opts || {};
+    var t0 = ctx.currentTime + (opts.delay || 0);
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    var lp = ctx.createBiquadFilter();
+    osc.type = opts.type || 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    if (opts.glideTo) osc.frequency.exponentialRampToValueAtTime(opts.glideTo, t0 + dur);
+    lp.type = 'lowpass';
+    lp.frequency.value = opts.lp || 1600;
+    lp.Q.value = 0.4;
+    var peak = opts.gain || 0.16;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(lp); lp.connect(gain); gain.connect(audio.master);
+    osc.start(t0); osc.stop(t0 + dur + 0.03);
+  }
+  function noise(dur, freq, gainAmt) {
+    var ctx = audioCtx();
+    if (!ctx) return;
+    var len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+    var src = ctx.createBufferSource();
+    src.buffer = buf;
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 0.9;
+    var g = ctx.createGain(); g.gain.value = gainAmt || 0.12;
+    src.connect(bp); bp.connect(g); g.connect(audio.master);
+    src.start();
+  }
+  function vibrate(pattern) {
+    if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} }
+  }
+  var sfx = {
+    tap: function () { tone(520, 0.09, { type: 'triangle', gain: 0.10, lp: 1200 }); vibrate(8); },
+    start: function () { tone(392, 0.13, { gain: 0.14 }); tone(587, 0.20, { gain: 0.14, delay: 0.10 }); vibrate([18, 40, 26]); },
+    stop: function () { tone(523, 0.12, { gain: 0.14 }); tone(330, 0.22, { gain: 0.13, delay: 0.09 }); vibrate([30, 50, 30]); },
+    pause: function () { tone(440, 0.13, { type: 'triangle', gain: 0.11 }); vibrate(14); },
+    resume: function () { tone(392, 0.10, { gain: 0.12 }); tone(494, 0.16, { gain: 0.12, delay: 0.08 }); vibrate(14); },
+    capture: function () { tone(659, 0.07, { type: 'triangle', gain: 0.12 }); tone(880, 0.12, { gain: 0.10, delay: 0.07 }); vibrate([12, 30, 12]); },
+    point: function () { tone(700, 0.06, { type: 'sine', gain: 0.06 }); },
+    photo: function () { noise(0.05, 2400, 0.10); tone(500, 0.12, { type: 'triangle', gain: 0.10, delay: 0.03 }); vibrate(16); },
+    error: function () { tone(240, 0.16, { type: 'sawtooth', gain: 0.08, lp: 800 }); vibrate([40, 60, 40]); },
+    success: function () { tone(523, 0.10, { gain: 0.12 }); tone(659, 0.10, { gain: 0.12, delay: 0.08 }); tone(784, 0.18, { gain: 0.12, delay: 0.16 }); }
+  };
+  function play(name) { try { if (sfx[name]) sfx[name](); } catch (e) {} }
+
+  /* ============================== helpers ============================== */
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function dayName(ts) { return DAYS[new Date(ts).getDay()]; }
+  function stamp(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '-' + pad(d.getHours()) + '-' + pad(d.getMinutes());
+  }
+  function isoLocal(ts) {
+    var d = new Date(ts);
+    var off = -d.getTimezoneOffset();
+    var sign = off >= 0 ? '+' : '-';
+    off = Math.abs(off);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) +
+      sign + pad(Math.floor(off / 60)) + ':' + pad(off % 60);
+  }
+  function fmtElapsed(ms) {
+    if (!ms || ms < 0) ms = 0;
+    var s = Math.floor(ms / 1000);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(sec) : m + ':' + pad(sec);
+  }
+  function fmtClock(ts) {
+    var d = new Date(ts);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  function fmtDate(ts) {
+    var d = new Date(ts);
+    return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+  function sanitizeName(name) {
+    return String(name || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Truck';
+  }
+  function csvName(session) {
+    return sanitizeName(session.truck) + ' - ' + dayName(session.startedAt) + ' - ' + stamp(session.startedAt) + '.csv';
+  }
+  function photoName(ts, ext) {
+    var base = sanitizeName(settings.truck) + ' - ' + dayName(ts) + ' - ' + stamp(ts);
+    return base + '.' + (ext || 'jpg');
+  }
+  function haversine(a, b) {
+    var R = 6371000;
+    var toRad = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * toRad;
+    var dLng = (b.lng - a.lng) * toRad;
+    var la1 = a.lat * toRad, la2 = b.lat * toRad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function safeGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function safeSet(key, val) { try { localStorage.setItem(key, val); return true; } catch (e) { return false; } }
+  function safeRemove(key) { try { localStorage.removeItem(key); } catch (e) {} }
+  function parseJSON(text, fallback) {
+    if (!text) return fallback;
+    try { return JSON.parse(text); } catch (e) { return fallback; }
+  }
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(function () { el.toast.classList.remove('show'); }, 2600);
+  }
+  function openOverlay(node) { node.classList.add('open'); }
+  function closeOverlay(node) { node.classList.remove('open'); }
+
+  /* ============================== settings ============================== */
+  function loadSettings() {
+    var s = parseJSON(safeGet(LS_SETTINGS), {}) || {};
+    return {
+      truck: typeof s.truck === 'string' ? s.truck : '',
+      gkey: typeof s.gkey === 'string' ? s.gkey : '',
+      relayUrl: typeof s.relayUrl === 'string' ? s.relayUrl : '',
+      relayKey: typeof s.relayKey === 'string' ? s.relayKey : '',
+      sound: s.sound !== false
+    };
+  }
+  function saveSettings() {
+    safeSet(LS_SETTINGS, JSON.stringify(settings));
+    updateTruckChip();
+  }
+  function updateTruckChip() {
+    el.truckChipName.textContent = settings.truck || 'No truck';
+    el.truckChip.classList.toggle('active', state.started && !state.paused);
+    el.photoBtn.disabled = !settings.truck;
+  }
+  function defaultRelayUrl() {
+    if (/^https?:$/.test(location.protocol)) {
+      var path = location.pathname;
+      if (path.indexOf('/routetracker/') !== -1 || /\/routetracker\/?$/.test(path)) return 'api.php';
+      if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return 'api.php';
+    }
+    return '';
+  }
+  if (!settings.relayUrl) settings.relayUrl = defaultRelayUrl();
+
+  /* ============================== sessions ============================== */
+  function persistSession() {
+    if (!state.session) { safeRemove(LS_SESSION); return; }
+    try {
+      safeSet(LS_SESSION, JSON.stringify(state.session));
+    } catch (e) {
+      toast('Device storage is full — export this run soon.');
+    }
+  }
+  function loadHistory() {
+    var h = parseJSON(safeGet(LS_HISTORY), []);
+    return Array.isArray(h) ? h : [];
+  }
+  function saveHistory(list) {
+    safeSet(LS_HISTORY, JSON.stringify(list.slice(0, 20)));
+  }
+  function addHistory(session) {
+    var list = loadHistory();
+    list.unshift(session);
+    saveHistory(list);
+  }
+
+  /* ============================== geolocation ============================== */
+  function startWatch() {
+    if (!navigator.geolocation) {
+      setGps('This browser has no location service.', true);
+      return;
+    }
+    stopWatch();
+    state.watchId = navigator.geolocation.watchPosition(onFix, onGeoError, {
+      enableHighAccuracy: true,
+      maximumAge: 2000,
+      timeout: 25000
+    });
+  }
+  function stopWatch() {
+    if (state.watchId != null && navigator.geolocation) {
+      try { navigator.geolocation.clearWatch(state.watchId); } catch (e) {}
+    }
+    state.watchId = null;
+  }
+  function onFix(pos) {
+    var c = pos.coords;
+    var fix = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, speed: c.speed, heading: c.heading, ts: Date.now() };
+    state.lastFix = fix;
+    setGps(null);
+
+    if (state.started && !state.paused) {
+      movementMachine(fix);
+      maybeLookupCurrentAddress(fix);
+    }
+    updateRelayNote();
+  }
+  function onGeoError(err) {
+    var msg = 'Location unavailable.';
+    if (err && err.code === 1) msg = 'Location permission denied. Allow location for this site, then reload.';
+    else if (err && err.code === 2) msg = 'No GPS fix yet — move near a window or open sky.';
+    else if (err && err.code === 3) msg = 'GPS timed out. Still trying…';
+    setGps(msg, true);
+  }
+  function setGps(msg, isError) {
+    if (msg) {
+      el.gpsLine.textContent = msg;
+      el.gpsLine.style.color = isError ? 'var(--amber)' : '';
+      return;
+    }
+    el.gpsLine.style.color = '';
+    if (!state.lastFix) { el.gpsLine.textContent = 'Waiting for GPS…'; return; }
+    var f = state.lastFix;
+    var spd = (f.speed != null && isFinite(f.speed)) ? Math.max(0, f.speed) : null;
+    el.gpsLine.innerHTML = 'GPS &plusmn;' + Math.round(f.acc || 0) + ' m' +
+      (spd != null ? ' &middot; <b>' + (spd * 2.23694).toFixed(1) + ' mph</b>' : '') +
+      ' &middot; ' + f.lat.toFixed(5) + ', ' + f.lng.toFixed(5);
+  }
+  function freshFix() {
+    return new Promise(function (resolve) {
+      if (state.lastFix && Date.now() - state.lastFix.ts < 15000) { resolve(state.lastFix); return; }
+      if (!navigator.geolocation) { resolve(state.lastFix); return; }
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; resolve(state.lastFix); } }, 9000);
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        var c = pos.coords;
+        state.lastFix = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, speed: c.speed, ts: Date.now() };
+        resolve(state.lastFix);
+      }, function () {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        resolve(state.lastFix);
+      }, { enableHighAccuracy: true, maximumAge: 4000, timeout: 8000 });
+    });
+  }
+
+  /* ============================== dwell / movement machine ============================== */
+  function moveThreshold() {
+    var acc = state.lastFix && state.lastFix.acc ? state.lastFix.acc : 0;
+    return Math.max(MOVE_M, Math.min(acc * 1.5, 120));
+  }
+  function movementMachine(fix) {
+    if (!state.anchor) {
+      state.anchor = { lat: fix.lat, lng: fix.lng, ts: fix.ts };
+      if (state.armed && !state.dwellSince) state.dwellSince = fix.ts;
+      return;
+    }
+    var dist = haversine(state.anchor, fix);
+    var moving = dist > moveThreshold() || (fix.speed != null && fix.speed > 1.4);
+    if (moving) {
+      state.armed = true;
+      state.anchor = { lat: fix.lat, lng: fix.lng, ts: fix.ts };
+      state.dwellSince = null;
+      return;
+    }
+    if (state.armed) {
+      if (!state.dwellSince) state.dwellSince = fix.ts;
+    }
+  }
+  function checkDwell() {
+    if (!state.started || state.paused || !state.armed || state.recording) return;
+    if (!state.dwellSince) return;
+    if (!state.lastFix || Date.now() - state.lastFix.ts > 7000) return;
+    if (Date.now() - state.dwellSince >= DWELL_MS) {
+      recordPoint('auto');
+    }
+  }
+
+  /* ============================== geocoding ============================== */
+  function fetchWithTimeout(url, opts, ms) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms || 9000);
+    var o = Object.assign({}, opts || {});
+    if (ctrl) o.signal = ctrl.signal;
+    return fetch(url, o).finally(function () { clearTimeout(timer); });
+  }
+  async function reverseGeocode(lat, lng) {
+    if (settings.gkey) {
+      try {
+        var gurl = 'https://maps.googleapis.com/maps/api/geocode/json?latlng=' + lat + ',' + lng + '&key=' + encodeURIComponent(settings.gkey);
+        var gr = await fetchWithTimeout(gurl, { cache: 'no-store' }, 9000);
+        if (gr.ok) {
+          var gj = await gr.json();
+          if (gj.status === 'OK' && gj.results && gj.results.length) return gj.results[0].formatted_address;
+        }
+      } catch (e) {}
+    }
+    try {
+      var purl = 'https://photon.komoot.io/reverse?lat=' + lat + '&lon=' + lng + '&lang=en';
+      var pr = await fetchWithTimeout(purl, { cache: 'no-store' }, 9000);
+      if (pr.ok) {
+        var pj = await pr.json();
+        var f = pj && pj.features && pj.features[0];
+        if (f && f.properties) {
+          var p = f.properties;
+          var line1 = [p.housenumber, p.street].filter(Boolean).join(' ').trim();
+          if (!line1 && p.name) line1 = p.name;
+          var line2 = [p.postcode, p.city || p.locality || p.district].filter(Boolean).join(' ').trim();
+          var parts = [line1, line2, p.state, p.country].filter(Boolean);
+          var uniq = [];
+          parts.forEach(function (part) { if (part && uniq.indexOf(part) === -1) uniq.push(part); });
+          if (uniq.length) return uniq.join(', ');
+        }
+      }
+    } catch (e) {}
+    try {
+      var gap = Date.now() - state.lastNominatimAt;
+      if (gap < NOMINATIM_GAP_MS) await new Promise(function (r) { setTimeout(r, NOMINATIM_GAP_MS - gap); });
+      state.lastNominatimAt = Date.now();
+      var nurl = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat + '&lon=' + lng + '&zoom=18&addressdetails=1';
+      var nr = await fetchWithTimeout(nurl, { cache: 'no-store', headers: { 'Accept': 'application/json' } }, 9000);
+      if (nr.ok) {
+        var nj = await nr.json();
+        if (nj && nj.display_name) return nj.display_name;
+      }
+    } catch (e) {}
+    return '';
+  }
+  async function maybeLookupCurrentAddress(fix) {
+    var now = Date.now();
+    var moved = state.lastGeoLat == null || haversine({ lat: state.lastGeoLat, lng: state.lastGeoLng }, fix) > 120;
+    if (!moved && now - state.lastGeoLookupAt < 45000) return;
+    if (now - state.lastGeoLookupAt < 15000) return;
+    state.lastGeoLookupAt = now;
+    state.lastGeoLat = fix.lat;
+    state.lastGeoLng = fix.lng;
+    var addr = await reverseGeocode(fix.lat, fix.lng);
+    if (addr) {
+      state.currentAddress = addr;
+      el.currentAddr.textContent = addr;
+    }
+  }
+  async function resolvePointAddress(p) {
+    var addr = await reverseGeocode(p.lat, p.lng);
+    p.address = addr || (p.lat.toFixed(5) + ', ' + p.lng.toFixed(5));
+    persistSession();
+    renderPoints();
+    updateRelayNote();
+    relaySend(state.paused ? 'paused' : 'running', true);
+  }
+
+  /* ============================== recording ============================== */
+  function startRun() {
+    var now = Date.now();
+    state.session = {
+      id: 'run' + now,
+      truck: settings.truck,
+      startedAt: now,
+      day: dayName(now),
+      points: []
+    };
+    state.started = true;
+    state.paused = false;
+    state.startedAt = now;
+    state.lastFix = null;
+    state.anchor = null;
+    state.dwellSince = null;
+    state.armed = true;
+    state.recording = false;
+    state.currentAddress = '';
+    state.relayOk = null;
+    persistSession();
+    startWatch();
+    requestWakeLock();
+    play('start');
+    startTicker();
+    startHeartbeat();
+    updateUi();
+    toast('Recording started — routes log after 10 s stopped.');
+    relaySend('running');
+  }
+  function endRun(silent) {
+    if (!state.session) { resetRun(); return; }
+    var session = state.session;
+    session.endedAt = Date.now();
+    state.started = false;
+    state.paused = false;
+    state.session = null;
+    stopWatch();
+    releaseWakeLock();
+    stopHeartbeat();
+    stopTicker();
+    safeRemove(LS_SESSION);
+    if (session.points.length) addHistory(session);
+    if (!silent) play('stop');
+    if (session.points.length) {
+      relaySend('stopped');
+      showExport(session);
+    } else {
+      toast('No stops were recorded.');
+    }
+    updateUi();
+    renderPoints();
+    renderPhotos();
+  }
+  function resetRun() {
+    state.started = false;
+    state.paused = false;
+    state.session = null;
+    state.dwellSince = null;
+    state.anchor = null;
+    state.armed = false;
+    stopWatch();
+    releaseWakeLock();
+    stopHeartbeat();
+    stopTicker();
+    safeRemove(LS_SESSION);
+    updateUi();
+    renderPoints();
+  }
+  function togglePause() {
+    if (!state.started) { toast('Press Start first.'); play('error'); return; }
+    state.paused = !state.paused;
+    if (state.paused) {
+      state.dwellSince = null;
+      state.armed = false;
+      play('pause');
+      toast('Paused — automatic stops are off.');
+    } else {
+      state.anchor = null;
+      state.dwellSince = null;
+      state.armed = true;
+      play('resume');
+      toast('Resumed — recording after 10 s stopped.');
+    }
+    persistSession();
+    updateUi();
+    relaySend(state.paused ? 'paused' : 'running');
+  }
+  async function captureNow() {
+    if (!state.started) { play('error'); toast('Press Start before capturing.'); return; }
+    var fix = await freshFix();
+    if (!fix) { play('error'); toast('No GPS fix yet — try again in a moment.'); return; }
+    recordPoint('manual', fix);
+  }
+  function recordPoint(source, overrideFix) {
+    if (!state.session) return;
+    var fix = overrideFix || state.lastFix;
+    if (!fix) { toast('Waiting for GPS…'); return; }
+    if (source === 'auto' && (!state.started || state.paused)) return;
+    if (state.recording) return;
+    state.recording = true;
+    var now = Date.now();
+    var p = {
+      ts: now,
+      lat: fix.lat,
+      lng: fix.lng,
+      acc: fix.acc != null ? fix.acc : null,
+      speed: fix.speed != null ? fix.speed : null,
+      source: source,
+      address: ''
+    };
+    state.session.points.push(p);
+    state.armed = false;
+    state.anchor = { lat: fix.lat, lng: fix.lng, ts: now };
+    state.dwellSince = null;
+    persistSession();
+    renderPoints();
+    updateUi();
+    if (source === 'manual') {
+      play('capture');
+      toast('Location captured.');
+    } else {
+      play('point');
+      toast('Stopped — location recorded.');
+    }
+    state.recording = false;
+    relaySend(state.paused ? 'paused' : 'running', true);
+    resolvePointAddress(p);
+  }
+
+  /* ============================== wake lock ============================== */
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator) || !state.started) return;
+    try {
+      state.wakeLock = await navigator.wakeLock.request('screen');
+      state.wakeLock.addEventListener('release', function () { state.wakeLock = null; });
+    } catch (e) {}
+  }
+  function releaseWakeLock() {
+    if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && state.started) {
+      requestWakeLock();
+      if (state.lastFix) relaySend(state.paused ? 'paused' : 'running');
+    }
+  });
+
+  /* ============================== ticker ============================== */
+  function startTicker() {
+    stopTicker();
+    state.tickTimer = setInterval(function () {
+      updateStats();
+      checkDwell();
+    }, 400);
+  }
+  function stopTicker() {
+    if (state.tickTimer) { clearInterval(state.tickTimer); state.tickTimer = null; }
+  }
+  function updateStats() {
+    var session = state.session;
+    if (session) {
+      el.statElapsed.textContent = fmtElapsed(Date.now() - session.startedAt);
+      el.statPoints.textContent = String(session.points.length);
+    } else {
+      el.statElapsed.textContent = '0:00';
+      el.statPoints.textContent = '0';
+    }
+    if (state.started && !state.paused) {
+      if (state.armed && state.dwellSince) {
+        var remain = Math.max(0, DWELL_MS - (Date.now() - state.dwellSince));
+        el.statDwell.innerHTML = (remain / 1000).toFixed(1) + '<small>s</small>';
+        el.dwellBarWrap.classList.add('show');
+        el.dwellBar.style.width = Math.min(100, ((DWELL_MS - remain) / DWELL_MS) * 100) + '%';
+      } else {
+        el.statDwell.innerHTML = '--';
+        el.dwellBarWrap.classList.remove('show');
+        el.dwellBar.style.width = '0%';
+      }
+    } else {
+      el.statDwell.innerHTML = '--';
+      el.dwellBarWrap.classList.remove('show');
+      el.dwellBar.style.width = '0%';
+    }
+  }
+
+  /* ============================== UI ============================== */
+  function updateUi() {
+    var running = state.started && !state.paused;
+    el.mainLabel.textContent = state.started ? 'END' : 'START';
+    el.mainSub.textContent = state.started ? 'Stop and export route' : 'Begin recording';
+    el.startStopBtn.classList.toggle('end', state.started);
+    el.startStopBtn.classList.toggle('start', !state.started);
+    el.pauseBtn.disabled = !state.started;
+    el.captureBtn.disabled = !state.started;
+    el.photoBtn.disabled = !settings.truck;
+    el.pauseBtn.classList.toggle('active', state.paused);
+    el.pauseLabel.textContent = state.paused ? 'Resume' : 'Pause';
+    el.pauseIco.innerHTML = state.paused ? '&#9654;' : '&#10074;&#10074;';
+
+    if (!state.started) {
+      el.statusText.textContent = 'Standby';
+      el.statusText.className = 'status-text';
+      el.statusDot.className = 'status-dot';
+      el.currentAddr.textContent = '';
+    } else if (state.paused) {
+      el.statusText.textContent = 'Paused';
+      el.statusText.className = 'status-text paused';
+      el.statusDot.className = 'status-dot paused';
+    } else {
+      el.statusText.textContent = 'Recording';
+      el.statusText.className = 'status-text rec';
+      el.statusDot.className = 'status-dot rec';
+    }
+    updateTruckChip();
+    updateStats();
+    renderListCount();
+    updateRelayNote();
+    updateFootNote();
+  }
+  function updateFootNote() {
+    var bits = [];
+    if (settings.relayUrl) bits.push('Dispatcher link: ' + (state.relayOk === false ? 'not reachable' : state.relayOk === true ? 'connected' : 'ready') + '.');
+    if (!window.isSecureContext) bits.push('Tips: open this app over HTTPS or localhost so GPS and sharing are allowed.');
+    el.footNote.hidden = !bits.length;
+    el.footNote.textContent = bits.join(' ');
+  }
+  function renderListCount() {
+    var n = state.session ? state.session.points.length : 0;
+    el.listCount.textContent = String(n);
+  }
+  function renderPoints() {
+    var pts = state.session ? state.session.points : [];
+    renderListCount();
+    if (!pts.length) {
+      el.pointList.innerHTML = '<li class="empty" style="display:block">No stops recorded yet. Stay stopped for 10 seconds, or press Capture.</li>';
+      return;
+    }
+    var html = '';
+    var rows = pts.slice(-30).reverse();
+    for (var i = 0; i < rows.length; i++) {
+      var p = rows[i];
+      var num = pts.length - i;
+      var addr = p.address || '(resolving address…)';
+      html += '<li><span class="num">' + num + '</span><div><div class="addr">' + escapeHtml(addr) + '</div>' +
+        '<div class="meta">' + fmtClock(p.ts) + ' &middot; ' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</div></div>' +
+        '<span class="src-chip ' + (p.source === 'manual' ? 'manual' : '') + '">' + (p.source === 'manual' ? 'Capture' : 'Auto') + '</span></li>';
+    }
+    el.pointList.innerHTML = html;
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function openRouteForCurrent() {
+    var pts = state.session ? state.session.points : [];
+    if (pts.length < 1) { toast('No stops to route yet.'); play('error'); return; }
+    var legs = googleLegs(pts);
+    if (legs.length === 1) {
+      window.open(legs[0].url, '_blank', 'noopener');
+    } else {
+      showRouteList(pts);
+    }
+    play('tap');
+  }
+  function showRouteList(pts) {
+    var s = { truck: settings.truck, startedAt: pts[0].ts, points: pts, endedAt: pts[pts.length - 1].ts };
+    showExport(s, true);
+  }
+
+  /* ============================== csv + export ============================== */
+  function csvCell(v) {
+    var s = v == null ? '' : String(v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function buildCsv(session) {
+    var head = ['Timestamp', 'Latitude', 'Longitude', 'Address', 'Source', 'Accuracy (m)', 'Speed (m/s)'];
+    var rows = session.points.map(function (p) {
+      return [
+        isoLocal(p.ts),
+        p.lat.toFixed(6),
+        p.lng.toFixed(6),
+        p.address || (p.lat.toFixed(5) + ', ' + p.lng.toFixed(5)),
+        p.source === 'manual' ? 'Capture' : 'Auto',
+        p.acc != null ? Math.round(p.acc) : '',
+        p.speed != null ? Number(p.speed).toFixed(2) : ''
+      ];
+    });
+    var lines = [head].concat(rows).map(function (r) { return r.map(csvCell).join(','); });
+    return '\uFEFF' + lines.join('\r\n') + '\r\n';
+  }
+  function csvFile(session) {
+    return new File([buildCsv(session)], csvName(session), { type: 'text/csv' });
+  }
+  function downloadFile(file) {
+    var url = URL.createObjectURL(file);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+  }
+  async function shareFile(file, title, text) {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: title, text: text || '' });
+        return 'shared';
+      } catch (e) {
+        if (e && e.name === 'AbortError') return 'cancelled';
+      }
+    }
+    downloadFile(file);
+    return 'downloaded';
+  }
+  function googleLegs(points) {
+    var legs = [];
+    var coords = points.map(function (p) { return p.lat.toFixed(6) + ',' + p.lng.toFixed(6); });
+    var start = 0;
+    var guard = 0;
+    while (start < coords.length - 1 && guard++ < 40) {
+      var end = Math.min(start + 9, coords.length - 1);
+      var waypoints = coords.slice(start + 1, end);
+      var url = 'https://www.google.com/maps/dir/?api=1';
+      if (start > 0) url += '&origin=' + encodeURIComponent(coords[start]);
+      url += '&destination=' + encodeURIComponent(coords[end]);
+      if (waypoints.length) url += '&waypoints=' + encodeURIComponent(waypoints.join('|'));
+      url += '&travelmode=driving';
+      legs.push({ from: start + 1, to: end + 1, url: url });
+      start = end;
+    }
+    if (!legs.length) {
+      legs.push({ from: 1, to: 1, url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(coords[0]) });
+    }
+    return legs;
+  }
+  function appleUrl(p) {
+    return 'https://maps.apple.com/?daddr=' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + '&dirflg=d';
+  }
+  function googleStopUrl(p) {
+    return 'https://www.google.com/maps/dir/?api=1&destination=' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + '&travelmode=driving';
+  }
+  function showExport(session, routeOnly) {
+    state.previewSession = session;
+    state.previewRouteOnly = !!routeOnly;
+    var dur = Math.max(0, (session.endedAt || Date.now()) - session.startedAt);
+    el.expPoints.textContent = String(session.points.length);
+    el.expDuration.textContent = fmtElapsed(dur);
+    el.expStarted.textContent = fmtDate(session.startedAt) + ' ' + fmtClock(session.startedAt);
+    el.expFileName.innerHTML = escapeHtml(csvName(session)) +
+      '<small>Day of week and start time are fixed at the moment you pressed Start.</small>';
+    el.expShare.style.display = routeOnly ? 'none' : '';
+    el.expCloud.style.display = routeOnly ? 'none' : '';
+    el.expDownload.style.display = routeOnly ? 'none' : '';
+    el.expCopy.style.display = routeOnly ? 'none' : '';
+    var legs = googleLegs(session.points);
+    var legHtml = '';
+    legs.forEach(function (leg, i) {
+      var label = legs.length > 1 ? 'Leg ' + (i + 1) + ' (stops ' + leg.from + '&ndash;' + leg.to + ')' : 'Open route in Google Maps';
+      legHtml += '<a class="btn small blue" style="text-decoration:none" href="' + leg.url + '" target="_blank" rel="noopener">' + label + '</a>';
+    });
+    el.expLegs.innerHTML = legHtml;
+    var stopsHtml = '';
+    session.points.forEach(function (p, i) {
+      var title = p.address || (p.lat.toFixed(5) + ', ' + p.lng.toFixed(5));
+      stopsHtml += '<li><div><div class="addr-mini" title="' + escapeHtml(title) + '">' + escapeHtml(title) + '</div>' +
+        '<div class="meta" style="font-size:10.5px;color:var(--dim)">' + fmtClock(p.ts) + '</div></div>' +
+        '<div class="stop-actions"><a href="' + googleStopUrl(p) + '" target="_blank" rel="noopener">Google</a>' +
+        '<a href="' + appleUrl(p) + '" target="_blank" rel="noopener">Apple</a></div></li>';
+    });
+    el.expStops.innerHTML = stopsHtml || '<li style="display:block;color:var(--dim)">No stops.</li>';
+    openOverlay(el.exportOverlay);
+  }
+
+  /* ============================== relay ============================== */
+  function relayEndpoint() {
+    var url = (settings.relayUrl || '').trim();
+    if (!url) return '';
+    if (/^https?:\/\//i.test(url)) return url;
+    try { return new URL(url, location.href).toString(); } catch (e) { return ''; }
+  }
+  async function relaySend(status, force) {
+    var url = relayEndpoint();
+    if (!url) { state.relayOk = null; updateRelayNote(); return; }
+    var fix = state.lastFix;
+    if (!fix) return;
+    var session = state.session;
+    var lastPoint = session && session.points.length ? session.points[session.points.length - 1] : null;
+    var body = {
+      name: settings.truck || 'Truck',
+      status: status,
+      lat: fix.lat,
+      lng: fix.lng,
+      accuracy: fix.acc,
+      speed: fix.speed,
+      ts: Date.now(),
+      address: (lastPoint && lastPoint.address) || state.currentAddress || '',
+      key: settings.relayKey || ''
+    };
+    try {
+      var res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+        keepalive: true
+      });
+      state.relayOk = res.ok;
+    } catch (e) {
+      state.relayOk = false;
+    }
+    updateRelayNote();
+    if (force) updateFootNote();
+  }
+  function startHeartbeat() {
+    stopHeartbeat();
+    state.relayTimer = setInterval(function () {
+      if (state.started) relaySend(state.paused ? 'paused' : 'running');
+    }, RELAY_HEARTBEAT_MS);
+  }
+  function stopHeartbeat() {
+    if (state.relayTimer) { clearInterval(state.relayTimer); state.relayTimer = null; }
+  }
+  function updateRelayNote() {
+    var url = relayEndpoint();
+    if (!url) {
+      el.relayNote.textContent = 'Dispatcher link: not configured. Add a relay URL to appear on dashboard.html.';
+      return;
+    }
+    var status = state.relayOk === true ? 'connected' : state.relayOk === false ? 'not reachable (check the URL/key)' : 'ready';
+    el.relayNote.textContent = 'Dispatcher link: ' + status + ' — ' + url;
+    updateFootNote();
+  }
+
+  /* ============================== cloud folders / idb ============================== */
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error('This browser cannot store photos.')); return; }
+      var req = indexedDB.open('routetracker', 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('handles')) db.createObjectStore('handles');
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error('Storage unavailable.')); };
+    });
+  }
+  function dbAll(store) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(store, 'readonly');
+        var req = tx.objectStore(store).getAll();
+        req.onsuccess = function () { resolve(req.result || []); };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+  function dbGet(store, key) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(store, 'readonly');
+        var req = tx.objectStore(store).get(key);
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+  function dbPut(store, value, key) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(store, 'readwrite');
+        var st = tx.objectStore(store);
+        if (key === undefined) st.put(value); else st.put(value, key);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+  function dbDelete(store, key) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).delete(key);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+  async function loadDirHandle() {
+    if (state.dirHandle) return state.dirHandle;
+    try { state.dirHandle = await dbGet('handles', 'cloud'); } catch (e) {}
+    return state.dirHandle;
+  }
+  async function ensureDir(interactive) {
+    if (!('showDirectoryPicker' in window)) return null;
+    var handle = await loadDirHandle();
+    if (handle) {
+      var perm = 'granted';
+      try { perm = await handle.queryPermission({ mode: 'readwrite' }); } catch (e) {}
+      if (perm !== 'granted' && interactive) {
+        try { perm = await handle.requestPermission({ mode: 'readwrite' }); } catch (e) { perm = 'denied'; }
+      }
+      if (perm === 'granted') return handle;
+      state.dirHandle = null;
+    }
+    if (!interactive) return null;
+    try {
+      var dir = await window.showDirectoryPicker({ id: 'routetracker-cloud', mode: 'readwrite', startIn: 'documents' });
+      state.dirHandle = dir;
+      try { await dbPut('handles', dir, 'cloud'); } catch (e) {}
+      safeSet('rt.cloudName', dir.name || '');
+      updateCloudState();
+      return dir;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return null;
+      throw e;
+    }
+  }
+  async function writeToFolder(file) {
+    var dir = await ensureDir(true);
+    if (!dir) throw new Error('Folder access is not available in this browser.');
+    var fh = await dir.getFileHandle(file.name, { create: true });
+    var w = await fh.createWritable();
+    await w.write(file);
+    await w.close();
+    return dir.name || 'folder';
+  }
+  function updateCloudState() {
+    var name = safeGet('rt.cloudName') || (state.dirHandle && state.dirHandle.name) || '';
+    el.cloudState.textContent = name ? 'Connected: ' + name : ('showDirectoryPicker' in window ? 'Not connected' : 'Use Share for cloud apps');
+    el.cloudPath.value = name || '';
+  }
+
+  /* ============================== cloud modal ============================== */
+  function openCloud(mode, file) {
+    state.cloudMode = mode || 'setup';
+    state.pendingFile = file || null;
+    el.cloudStatus.textContent = '';
+    el.cloudStatus.className = 'status-line';
+    var isPhoto = mode === 'photo';
+    var isCsv = mode === 'csv';
+    el.cloudLead.textContent = isPhoto
+      ? 'Connect a cloud folder to upload this photo, or send it through your phone\'s share sheet.'
+      : isCsv
+        ? 'Connect a cloud folder to save this route CSV, or send it through your phone\'s share sheet.'
+        : 'Sign in to your provider, then connect the cloud folder RouteTracker should save into.';
+    el.cloudNote.textContent = 'The folder is chosen in the browser\'s own picker; RouteTracker only writes the files you choose to send.';
+    el.cloudProviders.style.display = 'grid';
+    el.cloudInstructions.parentNode.style.display = '';
+    var supported = 'showDirectoryPicker' in window;
+    el.cloudChoose.style.display = supported ? '' : 'none';
+    el.cloudPath.value = safeGet('rt.cloudName') || '';
+    updateCloudState();
+    var actions = '';
+    if (isPhoto) {
+      actions += '<button id="cloudDoUpload" class="btn primary" type="button">Upload photo to folder</button>';
+      actions += '<button id="cloudDoShare" class="btn blue" type="button">Share / send photo</button>';
+    } else if (isCsv) {
+      actions += '<button id="cloudDoUpload" class="btn primary" type="button">Save CSV to folder</button>';
+      actions += '<button id="cloudDoShare" class="btn blue" type="button">Send CSV</button>';
+    }
+    actions += '<button class="btn ghost" type="button" data-close="cloudOverlay">Close</button>';
+    el.cloudActions.innerHTML = actions;
+    var up = $('cloudDoUpload');
+    var sh = $('cloudDoShare');
+    if (up) up.addEventListener('click', function () { cloudUploadCurrent(); });
+    if (sh) sh.addEventListener('click', function () { cloudShareCurrent(); });
+    updateCloudInstructions(state.cloudProvider);
+    if (!supported) {
+      setCloudStatus('This browser cannot write directly to a folder. Use Share / send and pick your cloud app — it is the same result.', false);
+    }
+    openOverlay(el.cloudOverlay);
+  }
+  function setCloudStatus(msg, isError) {
+    el.cloudStatus.textContent = msg || '';
+    el.cloudStatus.className = 'status-line' + (isError ? ' error' : msg ? ' ok' : '');
+  }
+  function updateCloudInstructions(provider) {
+    state.cloudProvider = provider;
+    var btns = el.cloudProviders.querySelectorAll('.provider');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('selected', btns[i].getAttribute('data-provider') === provider);
+      btns[i].setAttribute('aria-selected', btns[i].getAttribute('data-provider') === provider ? 'true' : 'false');
+    }
+    el.cloudInstructions.textContent = PROVIDER_STEPS[provider] || '';
+    var active = el.cloudProviders.querySelector('.provider[data-provider="' + provider + '"]');
+    var url = active ? active.getAttribute('data-url') : '';
+    if (url) {
+      el.cloudOpenProvider.style.display = '';
+      el.cloudOpenProvider.href = url;
+      el.cloudOpenProvider.textContent = 'Open ' + provider + ' sign-in';
+    } else {
+      el.cloudOpenProvider.style.display = 'none';
+      el.cloudOpenProvider.removeAttribute('href');
+    }
+  }
+  async function cloudUploadCurrent() {
+    var file = state.pendingFile;
+    if (!file) { setCloudStatus('Nothing to upload yet.', true); return; }
+    if (!('showDirectoryPicker' in window)) {
+      await cloudShareCurrent();
+      return;
+    }
+    setCloudStatus('Choosing folder…');
+    try {
+      var folder = await writeToFolder(file);
+      setCloudStatus('Saved ' + file.name + ' to ' + folder + '.', false);
+      play('success');
+      toast('Saved to ' + folder);
+      if (state.pendingPhotoId) { markPhotoUploaded(state.pendingPhotoId); }
+    } catch (e) {
+      if (e && /AbortError/.test(e.name || '')) { setCloudStatus(''); return; }
+      setCloudStatus('Could not write there: ' + (e && e.message ? e.message : e) + '. Try Share / send instead.', true);
+    }
+  }
+  async function cloudShareCurrent() {
+    var file = state.pendingFile;
+    if (!file) { setCloudStatus('Nothing to send yet.', true); return; }
+    setCloudStatus('Opening the share sheet…');
+    try {
+      var result = await shareFile(file, file.name, 'RouteTracker file');
+      if (result === 'shared') {
+        setCloudStatus('Sent through the share sheet.', false);
+        if (state.pendingPhotoId) markPhotoUploaded(state.pendingPhotoId);
+      } else if (result === 'downloaded') {
+        setCloudStatus('No share sheet here, so a copy was downloaded.', false);
+      } else {
+        setCloudStatus('');
+      }
+    } catch (e) {
+      setCloudStatus('Sharing failed: ' + (e && e.message ? e.message : e), true);
+    }
+  }
+
+  /* ============================== photos ============================== */
+  async function refreshPhotos() {
+    try {
+      state.photos = (await dbAll('photos')).sort(function (a, b) { return b.ts - a.ts; });
+    } catch (e) { state.photos = []; }
+    renderPhotos();
+  }
+  function renderPhotos() {
+    revokePhotoUrls();
+    var n = state.photos.length;
+    el.photoCount.textContent = String(n);
+    if (!n) { el.photoStrip.innerHTML = '<div class="empty">No photos yet</div>'; return; }
+    var html = '';
+    state.photos.slice(0, 12).forEach(function (ph) {
+      var url = '';
+      try { url = URL.createObjectURL(ph.blob); } catch (e) {}
+      if (url) renderPhotos.urls.push(url);
+      html += '<button class="photo-thumb" type="button" data-photo="' + ph.id + '"><img src="' + url + '" alt="">' +
+        '<span class="badge ' + (ph.uploaded ? 'sent' : '') + '"></span></button>';
+    });
+    el.photoStrip.innerHTML = html;
+    var thumbs = el.photoStrip.querySelectorAll('[data-photo]');
+    for (var i = 0; i < thumbs.length; i++) {
+      thumbs[i].addEventListener('click', function () { play('tap'); openPhoto(this.getAttribute('data-photo')); });
+    }
+  }
+  renderPhotos.urls = [];
+  function revokePhotoUrls() {
+    (renderPhotos.urls || []).forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+    renderPhotos.urls = [];
+  }
+  function extFor(file) {
+    var nameExt = (file.name || '').split('.').pop().toLowerCase();
+    if (nameExt && nameExt.length <= 5 && nameExt !== file.name) return nameExt;
+    var map = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif', 'image/gif': 'gif' };
+    return map[file.type] || 'jpg';
+  }
+  function openPhoto(id) {
+    var ph = null;
+    for (var i = 0; i < state.photos.length; i++) if (String(state.photos[i].id) === String(id)) ph = state.photos[i];
+    if (!ph) return;
+    state.pendingPhotoId = ph.id;
+    state.pendingPhoto = ph;
+    if (el.photoPreview.src) { try { URL.revokeObjectURL(el.photoPreview.src); } catch (e) {} }
+    el.photoPreview.src = URL.createObjectURL(ph.blob);
+    el.photoFileName.textContent = ph.name + (ph.uploaded ? ' — uploaded' : ' — not uploaded');
+    openOverlay(el.photoOverlay);
+  }
+  async function markPhotoUploaded(id) {
+    var ph = null;
+    for (var i = 0; i < state.photos.length; i++) if (String(state.photos[i].id) === String(id)) ph = state.photos[i];
+    if (!ph) return;
+    ph.uploaded = true;
+    try { await dbPut('photos', ph); } catch (e) {}
+    revokePhotoUrls();
+    renderPhotos();
+    if (state.pendingPhotoId === id) el.photoFileName.textContent = ph.name + ' — uploaded';
+  }
+  function handlePhotoInput(ev) {
+    var file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    var ts = Date.now();
+    var name = photoName(ts, extFor(file));
+    var photo = { id: 'p' + ts + Math.floor(Math.random() * 1000), ts: ts, name: name, type: file.type || 'image/jpeg', blob: file, uploaded: false };
+    var inp = ev.target;
+    dbPut('photos', photo).then(function () {
+      play('photo');
+      toast('Photo saved: ' + name);
+      refreshPhotos().then(function () {
+        state.pendingPhoto = photo;
+        state.pendingPhotoId = photo.id;
+        if (el.photoPreview.src) { try { URL.revokeObjectURL(el.photoPreview.src); } catch (e) {} }
+        el.photoPreview.src = URL.createObjectURL(photo.blob);
+        el.photoFileName.textContent = photo.name;
+        openOverlay(el.photoOverlay);
+      });
+    }).catch(function (err) {
+      play('error');
+      toast('Could not store the photo: ' + (err && err.message ? err.message : err));
+    });
+  }
+
+  /* ============================== history ============================== */
+  function openHistory() {
+    var list = loadHistory();
+    if (!list.length) {
+      el.historyList.innerHTML = '<li style="border:0;background:none;color:var(--dim);text-align:center;padding:18px 0">No past routes yet.</li>';
+    } else {
+      var html = '';
+      list.forEach(function (s, idx) {
+        var dur = Math.max(0, (s.endedAt || s.startedAt) - s.startedAt);
+        html += '<li><div class="top"><b>' + escapeHtml(s.truck) + '</b><span>' + fmtDate(s.startedAt) + ' ' + fmtClock(s.startedAt) + '</span></div>' +
+          '<div class="sub">' + s.points.length + ' stops &middot; ' + fmtElapsed(dur) + ' &middot; ' + dayName(s.startedAt) + '</div>' +
+          '<div class="acts"><button class="btn small" type="button" data-hist-export="' + idx + '">Export</button>' +
+          '<button class="btn small" type="button" data-hist-route="' + idx + '">Route</button>' +
+          '<button class="btn small ghost" type="button" data-hist-delete="' + idx + '">Delete</button></div></li>';
+      });
+      el.historyList.innerHTML = html;
+      var listEl = el.historyList;
+      listEl.querySelectorAll('[data-hist-export]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          play('tap'); closeOverlay(el.historyOverlay);
+          showExport(loadHistory()[Number(this.getAttribute('data-hist-export'))], false);
+        });
+      });
+      listEl.querySelectorAll('[data-hist-route]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          play('tap'); closeOverlay(el.historyOverlay);
+          showExport(loadHistory()[Number(this.getAttribute('data-hist-route'))], true);
+        });
+      });
+      listEl.querySelectorAll('[data-hist-delete]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var i = Number(this.getAttribute('data-hist-delete'));
+          var arr = loadHistory();
+          if (!confirm('Delete this past route from this device?')) return;
+          arr.splice(i, 1);
+          saveHistory(arr);
+          play('tap');
+          openHistory();
+        });
+      });
+    }
+    openOverlay(el.historyOverlay);
+  }
+
+  /* ============================== resume ============================== */
+  function offerResume() {
+    var stored = parseJSON(safeGet(LS_SESSION), null);
+    if (!stored || !stored.points || !stored.points.length) { safeRemove(LS_SESSION); return false; }
+    el.resumeText.textContent = stored.truck + ' — ' + stored.points.length + ' stops since ' + fmtDate(stored.startedAt) + ' ' + fmtClock(stored.startedAt) + '.';
+    el.resumeRun.addEventListener('click', function () {
+      closeOverlay(el.resumeOverlay);
+      state.session = stored;
+      state.started = true;
+      state.paused = false;
+      state.startedAt = stored.startedAt;
+      state.lastFix = null;
+      state.anchor = null;
+      state.dwellSince = null;
+      state.armed = true;
+      settings.truck = stored.truck || settings.truck;
+      saveSettings();
+      startWatch();
+      requestWakeLock();
+      startTicker();
+      startHeartbeat();
+      renderPoints();
+      updateUi();
+      play('resume');
+      toast('Run resumed.');
+      relaySend('running');
+    }, { once: true });
+    el.resumeFinish.addEventListener('click', function () {
+      closeOverlay(el.resumeOverlay);
+      state.session = stored;
+      endRun(true);
+    }, { once: true });
+    el.resumeDiscard.addEventListener('click', function () {
+      if (!confirm('Discard the unfinished run and its stops?')) { openOverlay(el.resumeOverlay); return; }
+      closeOverlay(el.resumeOverlay);
+      safeRemove(LS_SESSION);
+      state.session = null;
+      renderPoints();
+      updateUi();
+      toast('Unfinished run discarded.');
+    }, { once: true });
+    openOverlay(el.resumeOverlay);
+    return true;
+  }
+
+  /* ============================== boot / events ============================== */
+  function bind() {
+    document.addEventListener('pointerdown', function once() {
+      audioCtx();
+      document.removeEventListener('pointerdown', once);
+    });
+
+    el.startStopBtn.addEventListener('click', function () {
+      if (!state.started) {
+        if (!settings.truck) { play('error'); state.pendingStart = true; openNameModal(); return; }
+        startRun();
+      } else {
+        var list = state.session ? state.session.points : [];
+        if (list.length && !confirm('End this run and open the export?')) return;
+        endRun(false);
+      }
+    });
+    el.pauseBtn.addEventListener('click', togglePause);
+    el.captureBtn.addEventListener('click', function () { play('tap'); captureNow(); });
+    el.photoBtn.addEventListener('click', function () {
+      if (!settings.truck) { play('error'); openNameModal(); return; }
+      play('tap');
+      el.photoInput.click();
+    });
+    el.photoInput.addEventListener('change', handlePhotoInput);
+
+    el.truckChip.addEventListener('click', function () { play('tap'); openSettings(); });
+    el.settingsBtn.addEventListener('click', function () { play('tap'); openSettings(); });
+
+    el.nameSave.addEventListener('click', saveName);
+    el.nameInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') saveName(); });
+    el.nameCancel.addEventListener('click', function () {
+      if (settings.truck) { closeOverlay(el.nameOverlay); play('tap'); }
+      else toast('Enter a truck name to continue.');
+    });
+
+    el.settingsSave.addEventListener('click', function () {
+      var truck = el.setTruck.value.trim();
+      if (!truck) { toast('Truck name cannot be empty.'); play('error'); return; }
+      settings.truck = truck;
+      settings.gkey = el.setGoogleKey.value.trim();
+      settings.relayUrl = el.setRelayUrl.value.trim();
+      settings.relayKey = el.setRelayKey.value.trim();
+      settings.sound = el.setSound.checked;
+      saveSettings();
+      if (state.session) { state.session.truck = truck; persistSession(); }
+      closeOverlay(el.settingsOverlay);
+      play('tap');
+      toast('Settings saved.');
+      updateUi();
+      renderPoints();
+      updateCloudState();
+      relaySend(state.started ? (state.paused ? 'paused' : 'running') : 'stopped');
+    });
+    el.connectCloudBtn.addEventListener('click', function () { play('tap'); openCloud('setup'); });
+
+    el.cloudProviders.addEventListener('click', function (e) {
+      var btn = e.target.closest('.provider');
+      if (!btn) return;
+      play('tap');
+      updateCloudInstructions(btn.getAttribute('data-provider'));
+    });
+    el.cloudChoose.addEventListener('click', async function () {
+      play('tap');
+      try {
+        var dir = await ensureDir(true);
+        if (dir) {
+          el.cloudPath.value = dir.name || '';
+          setCloudStatus('Connected to ' + (dir.name || 'folder') + '.', false);
+          updateCloudState();
+          play('success');
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        setCloudStatus('Could not connect: ' + (e && e.message ? e.message : e), true);
+      }
+    });
+
+    el.photoUpload.addEventListener('click', function () {
+      if (!state.pendingPhoto) return;
+      play('tap');
+      state.pendingFile = fileForPhoto(state.pendingPhoto);
+      openCloud('photo', state.pendingFile);
+      state.pendingPhotoId = state.pendingPhoto.id;
+    });
+    el.photoShare.addEventListener('click', function () {
+      if (!state.pendingPhoto) return;
+      play('tap');
+      state.pendingFile = fileForPhoto(state.pendingPhoto);
+      state.pendingPhotoId = state.pendingPhoto.id;
+      openCloud('photo', state.pendingFile);
+    });
+    el.photoDelete.addEventListener('click', async function () {
+      if (!state.pendingPhoto) return;
+      if (!confirm('Delete this photo from this device?')) return;
+      await dbDelete('photos', state.pendingPhoto.id);
+      closeOverlay(el.photoOverlay);
+      state.pendingPhoto = null;
+      play('tap');
+      revokePhotoUrls();
+      refreshPhotos();
+    });
+
+    el.openRouteBtn.addEventListener('click', function () { play('tap'); openRouteForCurrent(); });
+    el.historyBtn.addEventListener('click', function () { play('tap'); openHistory(); });
+
+    el.expShare.addEventListener('click', async function () {
+      var s = state.previewSession;
+      if (!s) return;
+      play('tap');
+      var result = await shareFile(csvFile(s), csvName(s), 'RouteTracker route CSV');
+      if (result === 'shared') toast('CSV sent.');
+      else if (result === 'downloaded') toast('No share sheet — downloaded a copy.');
+    });
+    el.expCloud.addEventListener('click', function () {
+      var s = state.previewSession;
+      if (!s) return;
+      play('tap');
+      openCloud('csv', csvFile(s));
+    });
+    el.expDownload.addEventListener('click', function () {
+      var s = state.previewSession;
+      if (!s) return;
+      play('tap');
+      downloadFile(csvFile(s));
+      toast('CSV downloaded.');
+    });
+    el.expCopy.addEventListener('click', async function () {
+      var s = state.previewSession;
+      if (!s) return;
+      play('tap');
+      try {
+        await navigator.clipboard.writeText(buildCsv(s).replace(/^\uFEFF/, ''));
+        toast('CSV copied to clipboard.');
+      } catch (e) {
+        toast('Clipboard is blocked here — use Send CSV.');
+      }
+    });
+
+    var closers = document.querySelectorAll('[data-close]');
+    for (var i = 0; i < closers.length; i++) {
+      closers[i].addEventListener('click', function () {
+        play('tap');
+        closeOverlay($(this.getAttribute('data-close')));
+      });
+    }
+    [el.nameOverlay, el.settingsOverlay, el.cloudOverlay, el.photoOverlay, el.exportOverlay, el.historyOverlay, el.resumeOverlay].forEach(function (ov) {
+      ov.addEventListener('mousedown', function (e) {
+        if (e.target === ov && ov !== el.nameOverlay && ov !== el.resumeOverlay) closeOverlay(ov);
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      [el.settingsOverlay, el.cloudOverlay, el.photoOverlay, el.exportOverlay, el.historyOverlay].forEach(function (ov) {
+        if (ov.classList.contains('open')) closeOverlay(ov);
+      });
+    });
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      state.installPrompt = e;
+      el.installBtn.hidden = false;
+    });
+    el.installBtn.addEventListener('click', async function () {
+      if (!state.installPrompt) return;
+      play('tap');
+      state.installPrompt.prompt();
+      try { await state.installPrompt.userChoice; } catch (e) {}
+      state.installPrompt = null;
+      el.installBtn.hidden = true;
+    });
+    window.addEventListener('online', function () { toast('Back online.'); });
+    window.addEventListener('offline', function () { toast('Offline — stops still record; addresses resolve later.'); });
+
+    window.addEventListener('beforeunload', function (e) {
+      if (state.started && state.session && state.session.points.length) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+  }
+
+  function fileForPhoto(ph) {
+    var type = ph.type || 'image/jpeg';
+    return new File([ph.blob], ph.name, { type: type });
+  }
+  function openNameModal() {
+    el.nameInput.value = settings.truck || '';
+    openOverlay(el.nameOverlay);
+    setTimeout(function () { el.nameInput.focus(); }, 120);
+  }
+  function saveName() {
+    var name = el.nameInput.value.trim();
+    if (!name) { play('error'); toast('Enter a truck name.'); return; }
+    settings.truck = name;
+    saveSettings();
+    closeOverlay(el.nameOverlay);
+    play('success');
+    toast('Truck saved: ' + name);
+    updateUi();
+    if (state.pendingStart && !state.started) {
+      state.pendingStart = false;
+      startRun();
+    }
+  }
+  function openSettings() {
+    el.setTruck.value = settings.truck || '';
+    el.setGoogleKey.value = settings.gkey || '';
+    el.setRelayUrl.value = settings.relayUrl || '';
+    el.setRelayKey.value = settings.relayKey || '';
+    el.setSound.checked = !!settings.sound;
+    updateCloudState();
+    updateRelayNote();
+    openOverlay(el.settingsOverlay);
+  }
+  async function init() {
+    bind();
+    updateTruckChip();
+    updateUi();
+    updateCloudState();
+    refreshPhotos();
+    if (!state.lastFix) {
+      if (!navigator.geolocation) setGps('This browser has no location service.', true);
+      else navigator.geolocation.getCurrentPosition(onFix, onGeoError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    }
+    if (!settings.truck) {
+      setTimeout(openNameModal, 350);
+    } else if (!offerResume()) {
+      // nothing pending
+    }
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      try { navigator.serviceWorker.register('sw.js'); } catch (e) {}
+    }
+    renderPoints();
+    updateRelayNote();
+  }
+
+  /* debug / integration hooks */
+  window.RouteTracker = {
+    state: state,
+    settings: settings,
+    buildCsv: buildCsv,
+    csvName: csvName,
+    googleLegs: googleLegs,
+    reverseGeocode: reverseGeocode,
+    recordPoint: recordPoint,
+    startRun: startRun,
+    endRun: endRun,
+    play: play
+  };
+
+  init();
+})();
+</script>
+</body>
+</html>

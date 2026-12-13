@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RouteTracker Dispatch</title>
+<meta name="theme-color" content="#0a0f1a">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="favicon.png" sizes="32x32">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+  :root {
+    --bg: #0a0f1a;
+    --panel: #0f1725;
+    --panel-2: #152036;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --text: #e9eff8;
+    --muted: #93a2b8;
+    --dim: #64748b;
+    --green: #2ee07a;
+    --amber: #f5a524;
+    --red: #ff5a63;
+    --blue: #3fa9ff;
+    --shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overflow: hidden;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+  .dispatch { display: flex; height: 100dvh; }
+  .panel {
+    width: 350px; flex: none; display: flex; flex-direction: column;
+    background: linear-gradient(180deg, #0d1524, var(--panel) 40%);
+    border-right: 1px solid var(--line); z-index: 30;
+    padding-top: var(--safe-top); overflow: hidden;
+    transition: width .22s ease, opacity .18s ease;
+  }
+  .dispatch.side-collapsed .panel { width: 0; border-right: 0; opacity: 0; }
+  .panel-top { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { width: 32px; height: 32px; border-radius: 8px; }
+  .brand h1 { font-size: 17px; margin: 0; letter-spacing: .2px; white-space: nowrap; }
+  .brand h1 span { color: var(--green); }
+  .brand .dispatch-tag { margin-left: auto; font-size: 9.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; }
+  .side-toggle {
+    flex: none; width: 27px; height: 27px; padding: 0; display: grid; place-items: center;
+    border-radius: 7px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
+  }
+  .side-toggle:hover { color: var(--text); border-color: var(--line-strong); }
+  .side-toggle svg, .side-expand svg { display: block; }
+  .toolbar { display: flex; align-items: center; gap: 7px; margin-top: 12px; flex-wrap: wrap; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; letter-spacing: .2px; background: var(--panel-2); color: var(--muted);
+    border: 1px solid var(--line); white-space: nowrap;
+  }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+  .badge.ok { color: var(--green); border-color: rgba(46,224,122,.35); }
+  .badge.ok::before { background: var(--green); box-shadow: 0 0 8px rgba(46,224,122,.8); }
+  .badge.warn { color: var(--amber); border-color: rgba(245,165,36,.35); }
+  .badge.warn::before { background: var(--amber); }
+  .badge.err { color: var(--red); border-color: rgba(255,90,99,.35); }
+  .badge.err::before { background: var(--red); }
+  .tool-btn {
+    min-height: 34px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line-strong);
+    background: var(--panel-2); color: var(--muted); font-size: 12px; font-weight: 700;
+  }
+  .tool-btn:hover { color: var(--text); }
+  .tool-btn.on { color: var(--green); border-color: rgba(46,224,122,.4); }
+  a.tool-btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+  .toolbar .spacer { flex: 1; }
+
+  .warn-banner {
+    margin: 10px 16px 0; padding: 9px 11px; border-radius: 10px; font-size: 11.5px; line-height: 1.4;
+    background: rgba(245,165,36,.08); border: 1px solid rgba(245,165,36,.3); color: #ffd28a;
+  }
+  .warn-banner b { color: #ffe3b0; }
+
+  .search-row { padding: 10px 16px 0; }
+  .search-row input {
+    width: 100%; min-height: 38px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel-2); padding: 0 12px; font-size: 13px; color: var(--text);
+  }
+  .search-row input::placeholder { color: #52627a; }
+
+  .cards { flex: 1; overflow-y: auto; padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .truck-card {
+    position: relative; padding: 11px 12px 11px 15px; border-radius: 13px; background: var(--panel-2);
+    border: 1px solid var(--line); overflow: hidden; transition: border-color .15s, transform .1s;
+  }
+  .truck-card:hover { border-color: var(--line-strong); }
+  .truck-card::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--c, var(--dim)); }
+  .truck-card .head { display: flex; align-items: center; gap: 8px; }
+  .truck-card .head b { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { margin-left: auto; flex: none; font-size: 9.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,.06); color: var(--muted); }
+  .chip.running { color: var(--green); background: rgba(46,224,122,.1); }
+  .chip.paused { color: var(--amber); background: rgba(245,165,36,.1); }
+  .chip.stopped, .chip.stale { color: var(--muted); }
+  .truck-card .addr { margin-top: 5px; font-size: 12px; color: var(--muted); line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .truck-card .meta { display: flex; gap: 10px; margin-top: 6px; font-size: 10.5px; color: var(--dim); flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+  .truck-card .acts { display: flex; gap: 6px; margin-top: 9px; }
+  .truck-card .acts button, .truck-card .acts a {
+    flex: 1; min-height: 31px; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted);
+    font-size: 11px; font-weight: 700; text-decoration: none;
+  }
+  .truck-card .acts button:hover, .truck-card .acts a:hover { color: var(--text); border-color: var(--line-strong); }
+
+  .empty-panel { text-align: center; color: var(--dim); padding: 26px 18px; font-size: 12.5px; line-height: 1.6; }
+  .empty-panel b { color: var(--muted); display: block; font-size: 14px; margin-bottom: 4px; }
+  .empty-panel button { margin-top: 12px; min-height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-weight: 700; font-size: 12.5px; }
+
+  .panel-foot {
+    display: flex; gap: 6px; align-items: center; padding: 10px 12px calc(10px + var(--safe-bottom));
+    border-top: 1px solid var(--line); background: rgba(7, 12, 21, .6);
+  }
+  .panel-foot .tool-btn { flex: 1; }
+
+  .map-wrap { position: relative; flex: 1; min-width: 0; isolation: isolate; }
+  #map { position: absolute; inset: 0; background: #0c1420; z-index: 0; }
+  .side-expand {
+    position: absolute; left: 12px; top: calc(12px + var(--safe-top)); z-index: 20;
+    width: 34px; height: 34px; padding: 0; display: grid; place-items: center;
+    border-radius: 9px; border: 1px solid var(--line-strong);
+    background: rgba(10, 15, 26, .88); color: var(--muted); backdrop-filter: blur(4px);
+  }
+  .side-expand:hover { color: var(--text); }
+  .side-expand[hidden] { display: none; }
+
+  /* truck marker */
+  .tmark { display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%); pointer-events: auto; }
+  .tlabel {
+    background: rgba(9, 15, 26, .92); border: 1px solid rgba(255, 255, 255, .22); color: #fff;
+    font-size: 11.5px; font-weight: 800; line-height: 1; padding: 6px 9px; border-radius: 8px; margin-bottom: 5px;
+    white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, .5); letter-spacing: .2px;
+  }
+  .tstamp {
+    background: rgba(9, 15, 26, .92); border: 1px solid rgba(255, 255, 255, .16); color: #c9d5e6;
+    font-size: 10px; font-weight: 700; line-height: 1; padding: 4px 7px; border-radius: 7px; margin-bottom: 5px;
+    white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, .5); letter-spacing: .2px;
+  }
+  .tpin {
+    position: relative; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--c, var(--green)); border: 2px solid rgba(255, 255, 255, .9);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, .55);
+  }
+  .tpin::after {
+    content: ""; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
+    border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 9px solid var(--c, var(--green));
+    filter: drop-shadow(0 3px 3px rgba(0,0,0,.35));
+  }
+  .tpin.stopped { filter: grayscale(.35); }
+  .tpin.stale { filter: grayscale(.6) opacity(.85); }
+  .tpin svg { display: block; }
+
+  .leaflet-container { background: #0c1420; font: inherit; }
+  .leaflet-control-attribution { background: rgba(10, 15, 26, .72) !important; color: #8b99ad !important; font-size: 10px !important; }
+  .leaflet-control-attribution a { color: #a9c2e0 !important; }
+  .leaflet-bar a { background: #111b2c !important; color: #dbe6f5 !important; border-bottom-color: #253247 !important; }
+  .leaflet-popup-content-wrapper { background: #0f1725; color: var(--text); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; box-shadow: var(--shadow); }
+  .leaflet-popup-tip { background: #0f1725; }
+  .leaflet-popup-content { margin: 11px 13px; font-size: 12px; line-height: 1.45; }
+  .pop b { font-size: 13px; }
+  .pop .row { color: var(--muted); margin-top: 3px; }
+  .pop a { color: var(--blue); }
+
+  .gi { font: 12px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #1c2532; max-width: 240px; }
+  .gi b { font-size: 13px; color: #0b1220; }
+  .gi .row { color: #556277; margin-top: 2px; }
+  .gi a { color: #0b67c2; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(18px + var(--safe-bottom)); transform: translateX(-50%) translateY(14px);
+    padding: 10px 15px; border-radius: 10px; background: #1d2a40; border: 1px solid var(--line-strong);
+    color: var(--text); font-size: 13px; font-weight: 600; box-shadow: var(--shadow); opacity: 0; pointer-events: none;
+    transition: opacity .18s, transform .18s; z-index: 3000; max-width: 88vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* modals */
+  .overlay { position: fixed; inset: 0; z-index: 2000; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(3, 7, 14, .7); backdrop-filter: blur(5px); }
+  .overlay.open { display: flex; }
+  .modal { width: min(440px, 94vw); max-height: 88dvh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+  .modal h2 { margin: 0 0 6px; font-size: 17px; }
+  .modal p { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+  .modal label { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
+  .modal input { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); background: #0b1322; padding: 0 12px; font-size: 14px; }
+  .modal .actions { display: flex; gap: 8px; margin-top: 14px; }
+  .modal .actions button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-weight: 800; font-size: 13px; }
+  .modal .actions button.primary { background: linear-gradient(160deg, #43f28c, #14b45c); color: #04170c; border-color: transparent; }
+  .modal .note { font-size: 11px; color: var(--dim); margin-top: 10px; line-height: 1.5; }
+
+  @media (max-width: 860px) {
+    body { overflow: auto; }
+    .dispatch { flex-direction: column; height: auto; min-height: 100dvh; }
+    .map-wrap { order: 0; height: 52dvh; flex: none; }
+    .panel { order: 1; width: 100%; border-right: 0; border-top: 1px solid var(--line); flex: 1; }
+    .dispatch.side-collapsed .panel { width: 100%; opacity: 1; border-top: 1px solid var(--line); }
+    .side-toggle, .side-expand { display: none; }
+    .cards { max-height: none; }
+  }
+</style>
+</head>
+<body>
+<div class="dispatch">
+  <aside class="panel">
+    <div class="panel-top">
+      <div class="brand">
+        <img src="icons/icon-192.png" alt="">
+        <h1>Route<span>Tracker</span></h1>
+        <span class="dispatch-tag">Dispatch</span>
+        <button id="sideToggle" class="side-toggle" type="button" title="Collapse panel" aria-label="Collapse side panel" aria-expanded="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M14.5 6 8.5 12l6 6"/></svg>
+        </button>
+      </div>
+      <div class="toolbar">
+        <span id="connBadge" class="badge">Connecting&hellip;</span>
+        <span class="spacer"></span>
+        <button id="autoBtn" class="tool-btn on" type="button" title="Toggle auto refresh">Auto</button>
+        <button id="refreshBtn" class="tool-btn" type="button" title="Refresh now">Refresh</button>
+        <button id="keyBtn" class="tool-btn" type="button" title="Set relay key">Key</button>
+        <button id="fitBtn" class="tool-btn" type="button" title="Fit all trucks">Fit</button>
+        <a class="tool-btn" href="help.html" aria-label="Help" title="Help and instructions">?</a>
+      </div>
+    </div>
+    <div id="privacyWarn" class="warn-banner" hidden></div>
+    <div class="search-row">
+      <input id="search" type="text" placeholder="Filter trucks" autocomplete="off">
+    </div>
+    <div id="cards" class="cards"></div>
+    <div class="panel-foot">
+      <button id="csvBtn" class="tool-btn" type="button">Load CSV</button>
+      <button id="liveBtn" class="tool-btn" type="button" title="Return to live relay">Live</button>
+      <a class="tool-btn" href="routetracker.html" title="Open the driver app">Driver app</a>
+      <button id="gmapBtn" class="tool-btn" type="button" title="Google Maps API key">Google</button>
+    </div>
+  </aside>
+
+  <main class="map-wrap">
+    <div id="map"></div>
+    <button id="sideExpand" class="side-expand" type="button" title="Expand panel" aria-label="Expand side panel" hidden>
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M9.5 6l6 6-6 6"/></svg>
+    </button>
+  </main>
+</div>
+
+<input id="csvInput" type="file" accept=".csv,text/csv" hidden>
+
+<div id="keyOverlay" class="overlay" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h2>Relay key</h2>
+    <p>The RouteTracker relay can require a shared key. Enter the same value that is in <b>secret.txt</b> on the server. Leave blank if the relay is open.</p>
+    <label for="keyInput">Relay key</label>
+    <input id="keyInput" type="password" autocomplete="off" spellcheck="false">
+    <div class="actions">
+      <button id="keySave" class="primary" type="button">Save key</button>
+      <button id="keyCancel" type="button">Cancel</button>
+    </div>
+    <p class="note">The key is stored only in this browser. It is sent to the relay with each refresh.</p>
+  </div>
+</div>
+
+<div id="gmapOverlay" class="overlay" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h2>Google Maps key</h2>
+    <p>To draw the dispatcher overlay on Google Maps, this page needs a Google Maps JavaScript API key with billing enabled. Without one it uses free Esri satellite tiles and every truck still has a one-click Google Maps link.</p>
+    <label for="gmapInput">Google Maps API key</label>
+    <input id="gmapInput" type="password" autocomplete="off" spellcheck="false" placeholder="AIza&hellip;">
+    <div class="actions">
+      <button id="gmapSave" class="primary" type="button">Use Google Maps</button>
+      <button id="gmapClear" type="button">Use free map</button>
+    </div>
+    <p class="note">The key is saved in this browser only. Restrict it to your domain in Google Cloud Console.</p>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/leaflet.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var LS_KEY = 'rtDispatchKey';
+  var LS_GMAP = 'rtDispatchGmapKey';
+  var POLL_MS = 5000;
+  var STALE_MS = 2 * 60 * 1000;
+  var DEAD_MS = 15 * 60 * 1000;
+
+  var state = {
+    key: safeGet(LS_KEY) || '',
+    gmapKey: safeGet(LS_GMAP) || '',
+    trucks: [],
+    mode: 'live',
+    auto: true,
+    filter: '',
+    timer: null,
+    layers: new Map(),
+    gmarkers: new Map(),
+    gmap: null,
+    map: null,
+    firstFit: false,
+    lastFetchOk: null,
+    protected: null,
+    keyAsked: false,
+    sourceLabel: ''
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function safeGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function safeSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function fmtClock(ts) {
+    if (!ts) return '--';
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
+  }
+  function fmtDate(ts) {
+    if (!ts) return '--';
+    return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+  function ago(ts) {
+    if (!ts) return 'never';
+    var s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (s < 10) return 'just now';
+    if (s < 60) return s + ' s ago';
+    var m = Math.floor(s / 60);
+    if (m < 60) return m + ' min ago';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + ' hr ago';
+    return Math.floor(h / 24) + ' d ago';
+  }
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(function () { t.classList.remove('show'); }, 2800);
+  }
+  function effectiveStatus(t) {
+    var age = Date.now() - (t.ts || 0);
+    if (!t.ts || age > DEAD_MS) return 'stale';
+    if (age > STALE_MS) return 'stale';
+    return t.status || 'running';
+  }
+  function colorFor(t) {
+    var s = effectiveStatus(t);
+    if (s === 'running') return '#2ee07a';
+    if (s === 'paused') return '#f5a524';
+    return '#8fa0b7';
+  }
+  function chipLabel(t) {
+    var s = effectiveStatus(t);
+    if (s === 'stale') return t.status === 'stopped' ? 'Stopped' : 'Stale';
+    if (s === 'paused') return 'Paused';
+    if (s === 'stopped') return 'Stopped';
+    return 'Running';
+  }
+  function truckSvg() {
+    return '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">' +
+      '<path fill="#fff" d="M2.2 6.6h10.4c.5 0 .9.4.9.9v7.2H2.2a.9.9 0 0 1-.9-.9V7.5c0-.5.4-.9.9-.9Zm12.2 2.1h3.1c.4 0 .8.2 1.1.5l2.6 2.7c.2.2.3.4.3.7v2.1c0 .5-.4.9-.9.9h-6.2V8.7Zm-9.9 6.6a2.4 2.4 0 1 0 4.8 0 2.4 2.4 0 0 0-4.8 0Zm10.9 0a2.4 2.4 0 1 0 4.8 0 2.4 2.4 0 0 0-4.8 0Z"/></svg>';
+  }
+
+  /* ---------- map modes ---------- */
+  function initLeaflet() {
+    if (typeof L === 'undefined') {
+      toast('Map library failed to load. Reload the page.');
+      return;
+    }
+    state.map = L.map('map', { zoomControl: true }).setView([39.5, -98.35], 4);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, attribution: 'Earth imagery &copy; Esri'
+    }).addTo(state.map);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, opacity: 1
+    }).addTo(state.map);
+  }
+
+  function initGoogle(key) {
+    window.__rtGmapReady = function () {
+      try {
+        state.gmap = new google.maps.Map($('map'), {
+          center: { lat: 39.5, lng: -98.35 },
+          zoom: 4,
+          mapTypeId: 'roadmap',
+          mapTypeControl: true,
+          streetViewControl: true,
+          fullscreenControl: true
+        });
+        state.firstFit = false;
+        render();
+      } catch (e) {
+        fallbackToLeaflet('Google Maps could not start.');
+      }
+    };
+    window.gm_authFailure = function () {
+      toast('Google Maps rejected the key. Switching to the free map.');
+      safeSet(LS_GMAP, '');
+      state.gmapKey = '';
+      setTimeout(function () { location.reload(); }, 1200);
+    };
+    var s = document.createElement('script');
+    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&v=weekly&callback=__rtGmapReady';
+    s.async = true;
+    s.onerror = function () { fallbackToLeaflet('Could not reach Google Maps.'); };
+    document.head.appendChild(s);
+    setTimeout(function () {
+      if (!state.gmap) fallbackToLeaflet('Google Maps did not finish loading.');
+    }, 9000);
+  }
+  function fallbackToLeaflet(reason) {
+    if (state.map) return;
+    if (state.gmap) return;
+    toast(reason + ' Using the free satellite map.');
+    $('map').innerHTML = '';
+    initLeaflet();
+    render();
+  }
+
+  /* ---------- rendering ---------- */
+  function visibleTrucks() {
+    var q = state.filter.trim().toLowerCase();
+    if (!q) return state.trucks;
+    return state.trucks.filter(function (t) {
+      return (t.name || '').toLowerCase().indexOf(q) !== -1 || (t.address || '').toLowerCase().indexOf(q) !== -1;
+    });
+  }
+  function fmtStamp(ts) {
+    if (!ts) return 'no report';
+    var d = new Date(ts);
+    var time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
+    if (d.toDateString() === new Date().toDateString()) return time;
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + time;
+  }
+  function markerHtml(t) {
+    var s = effectiveStatus(t);
+    var cls = s === 'running' ? '' : s;
+    var stamp = (s === 'stopped' || s === 'stale')
+      ? '<span class="tstamp">Last broadcast ' + esc(fmtStamp(t.ts)) + '</span>'
+      : '';
+    return '<div class="tmark"><span class="tlabel">' + esc(t.name) + '</span>' + stamp +
+      '<span class="tpin ' + cls + '" style="--c:' + colorFor(t) + '">' + truckSvg() + '</span></div>';
+  }
+  function popupHtml(t) {
+    return '<div class="pop"><b>' + esc(t.name) + '</b><div class="row">' + esc(chipLabel(t)) + ' &middot; ' + fmtClock(t.ts) + '</div>' +
+      (t.address ? '<div class="row">' + esc(t.address) + '</div>' : '') +
+      '<div class="row">' + Number(t.lat).toFixed(5) + ', ' + Number(t.lng).toFixed(5) + '</div>' +
+      '<div class="row"><a target="_blank" rel="noopener" href="' + googleLink(t) + '">Open in Google Maps</a></div></div>';
+  }
+  function googleLink(t) {
+    return 'https://www.google.com/maps/dir/?api=1&destination=' + Number(t.lat).toFixed(6) + ',' + Number(t.lng).toFixed(6) + '&travelmode=driving';
+  }
+  function giHtml(t) {
+    return '<div class="gi"><b>' + esc(t.name) + '</b><div class="row">' + esc(chipLabel(t)) + ' &middot; ' + fmtClock(t.ts) + '</div>' +
+      (t.address ? '<div class="row">' + esc(t.address) + '</div>' : '') +
+      '<div class="row"><a target="_blank" rel="noopener" href="' + googleLink(t) + '">Open route to truck</a></div></div>';
+  }
+
+  function render() {
+    var list = visibleTrucks();
+    renderCards(list);
+    if (state.gmap) renderGoogle(list);
+    else if (state.map) renderLeaflet(list);
+    renderPrivacy();
+    if (!state.firstFit && list.length) { state.firstFit = true; fitAll(); }
+  }
+
+  function renderLeaflet(list) {
+    var map = state.map;
+    var keep = new Set();
+    list.forEach(function (t) {
+      keep.add(t.name);
+      var layer = state.layers.get(t.name);
+      if (!layer) {
+        var poly = L.polyline([], { color: colorFor(t), weight: 3, opacity: 0.8, lineJoin: 'round' }).addTo(map);
+        var marker = L.marker([t.lat, t.lng], { icon: L.divIcon({ className: '', html: markerHtml(t), iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(map);
+        marker.on('click', function () { map.setView([t.lat, t.lng], Math.max(map.getZoom(), 14)); marker.openPopup(); });
+        layer = { marker: marker, poly: poly };
+        state.layers.set(t.name, layer);
+      }
+      layer.marker.setLatLng([t.lat, t.lng]);
+      layer.marker.setIcon(L.divIcon({ className: '', html: markerHtml(t), iconSize: [0, 0], iconAnchor: [0, 0] }));
+      layer.marker.bindPopup(popupHtml(t));
+      var trail = (t.trail || []).map(function (p) { return [Number(p[0]), Number(p[1])]; });
+      if (!trail.length) trail = [[t.lat, t.lng]];
+      layer.poly.setLatLngs(trail);
+      layer.poly.setStyle({ color: colorFor(t) });
+    });
+    state.layers.forEach(function (layer, name) {
+      if (keep.has(name)) return;
+      try { layer.marker.remove(); layer.poly.remove(); } catch (e) {}
+      state.layers.delete(name);
+    });
+  }
+
+  function renderGoogle(list) {
+    var keep = new Set();
+    list.forEach(function (t) {
+      keep.add(t.name);
+      var g = state.gmarkers.get(t.name);
+      if (!g) {
+        var marker = new google.maps.Marker({
+          map: state.gmap,
+          position: { lat: t.lat, lng: t.lng },
+          title: t.name,
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 9,
+            fillColor: colorFor(t),
+            fillOpacity: 1,
+            strokeColor: '#ffffff',
+            strokeWeight: 2.5
+          }
+        });
+        var info = new google.maps.InfoWindow({ disableAutoPan: true });
+        var trail = new google.maps.Polyline({ map: state.gmap, path: [], strokeColor: colorFor(t), strokeOpacity: 0.8, strokeWeight: 3 });
+        marker.addListener('click', function () {
+          state.gmap.setCenter({ lat: t.lat, lng: t.lng });
+          state.gmap.setZoom(Math.max(state.gmap.getZoom() || 4, 14));
+          info.open({ map: state.gmap, anchor: marker });
+        });
+        g = { marker: marker, info: info, trail: trail };
+        state.gmarkers.set(t.name, g);
+      }
+      g.marker.setPosition({ lat: t.lat, lng: t.lng });
+      g.marker.setIcon({
+        path: google.maps.SymbolPath.CIRCLE, scale: 9,
+        fillColor: colorFor(t), fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2.5
+      });
+      g.info.setContent(giHtml(t));
+      g.info.open({ map: state.gmap, anchor: g.marker });
+      var path = (t.trail || []).map(function (p) { return { lat: Number(p[0]), lng: Number(p[1]) }; });
+      g.trail.setPath(path.length ? path : [{ lat: t.lat, lng: t.lng }]);
+      g.trail.setOptions({ strokeColor: colorFor(t) });
+    });
+    state.gmarkers.forEach(function (g, name) {
+      if (keep.has(name)) return;
+      try { g.marker.setMap(null); g.trail.setMap(null); g.info.close(); } catch (e) {}
+      state.gmarkers.delete(name);
+    });
+  }
+
+  function renderCards(list) {
+    var wrap = $('cards');
+    if (!state.trucks.length) {
+      var msg = state.mode === 'csv'
+        ? 'No stops in that CSV.'
+        : location.protocol === 'file:'
+          ? 'This page is running from a local file. Live truck data needs the hosted <b>api.php</b>. Load a CSV exported by the driver app to review a route.'
+          : 'Waiting for a truck to report. Open RouteTracker on the driver phone, press Start, and make sure its relay URL points at this folder\'s <b>api.php</b>.';
+      wrap.innerHTML = '<div class="empty-panel"><b>No trucks on the board</b>' + msg +
+        (state.mode !== 'demo' ? '<button id="emptyDemo" type="button">Show demo trucks</button>' : '') +
+        '</div>';
+      var ed = $('emptyDemo');
+      if (ed) ed.addEventListener('click', loadDemo);
+      return;
+    }
+    list = list.slice().sort(function (a, b) {
+      var rank = { running: 0, paused: 1, stopped: 2, stale: 3 };
+      var ra = rank[effectiveStatus(a)] != null ? rank[effectiveStatus(a)] : 4;
+      var rb = rank[effectiveStatus(b)] != null ? rank[effectiveStatus(b)] : 4;
+      if (ra !== rb) return ra - rb;
+      return (b.ts || 0) - (a.ts || 0);
+    });
+    var html = '';
+    list.forEach(function (t) {
+      var s = effectiveStatus(t);
+      var meta = [];
+      meta.push('Seen ' + ago(t.ts));
+      if (t.speed != null) meta.push((Number(t.speed) * 2.23694).toFixed(0) + ' mph');
+      if (t.accuracy != null) meta.push('&plusmn;' + Math.round(t.accuracy) + ' m');
+      meta.push(Number(t.lat).toFixed(4) + ', ' + Number(t.lng).toFixed(4));
+      html += '<div class="truck-card" style="--c:' + colorFor(t) + '" data-name="' + esc(t.name) + '">' +
+        '<div class="head"><b>' + esc(t.name) + '</b><span class="chip ' + s + '">' + esc(chipLabel(t)) + '</span></div>' +
+        '<div class="addr">' + esc(t.address || 'Address not resolved') + '</div>' +
+        '<div class="meta">' + meta.map(function (m) { return '<span>' + m + '</span>'; }).join('') + '</div>' +
+        '<div class="acts"><button type="button" data-center="' + esc(t.name) + '">Center</button>' +
+        '<a href="' + googleLink(t) + '" target="_blank" rel="noopener">Google Maps</a></div></div>';
+    });
+    wrap.innerHTML = html;
+    wrap.querySelectorAll('[data-center]').forEach(function (btn) {
+      btn.addEventListener('click', function () { centerTruck(this.getAttribute('data-center')); });
+    });
+  }
+
+  function renderPrivacy() {
+    var warn = $('privacyWarn');
+    if (state.protected === false && state.mode === 'live') {
+      warn.hidden = false;
+      warn.innerHTML = '<b>Unprotected relay.</b> Anyone with this URL can read truck positions. Create <b>secret.txt</b> in the routetracker folder with a shared key, then enter the same key here.';
+    } else {
+      warn.hidden = true;
+    }
+  }
+
+  function centerTruck(name) {
+    var t = null;
+    for (var i = 0; i < state.trucks.length; i++) if (state.trucks[i].name === name) t = state.trucks[i];
+    if (!t) return;
+    if (state.gmap) {
+      state.gmap.panTo({ lat: t.lat, lng: t.lng });
+      state.gmap.setZoom(Math.max(state.gmap.getZoom() || 4, 14));
+      var g = state.gmarkers.get(name);
+      if (g) g.info.open({ map: state.gmap, anchor: g.marker });
+    } else if (state.map) {
+      state.map.setView([t.lat, t.lng], Math.max(state.map.getZoom(), 14));
+      var layer = state.layers.get(name);
+      if (layer) layer.marker.openPopup();
+    }
+  }
+
+  function fitAll() {
+    var list = state.trucks;
+    if (!list.length) { toast('No trucks to fit.'); return; }
+    if (state.gmap) {
+      var bounds = new google.maps.LatLngBounds();
+      list.forEach(function (t) {
+        bounds.extend({ lat: t.lat, lng: t.lng });
+        (t.trail || []).forEach(function (p) { bounds.extend({ lat: Number(p[0]), lng: Number(p[1]) }); });
+      });
+      state.gmap.fitBounds(bounds, 70);
+      return;
+    }
+    if (!state.map) return;
+    var pts = [];
+    list.forEach(function (t) {
+      pts.push([t.lat, t.lng]);
+      (t.trail || []).forEach(function (p) { pts.push([Number(p[0]), Number(p[1])]); });
+    });
+    if (pts.length === 1) state.map.setView(pts[0], 15);
+    else state.map.fitBounds(pts, { padding: [50, 50], maxZoom: 16 });
+  }
+
+  /* ---------- data ---------- */
+  function setBadge(cls, text) {
+    var b = $('connBadge');
+    b.className = 'badge ' + (cls || '');
+    b.textContent = text;
+  }
+  async function poll(manual) {
+    if (state.mode !== 'live') { if (manual) toast('Showing ' + state.mode + ' data. Press Live to reconnect.'); return; }
+    if (location.protocol === 'file:') {
+      setBadge('warn', 'Local file');
+      render();
+      if (manual) toast('Live relay needs a web server. Load a CSV instead.');
+      return;
+    }
+    try {
+      var url = 'api.php' + (state.key ? '?key=' + encodeURIComponent(state.key) : '');
+      var res = await fetch(url, { cache: 'no-store' });
+      if (res.status === 401) {
+        state.lastFetchOk = false;
+        setBadge('err', 'Key needed');
+        state.trucks = [];
+        render();
+        if (!state.keyAsked) { state.keyAsked = true; openKeyModal(true); }
+        return;
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      if (!data || !data.ok) throw new Error('Relay error');
+      state.trucks = Array.isArray(data.trucks) ? data.trucks : [];
+      state.protected = data.protected === true;
+      state.lastFetchOk = true;
+      state.keyAsked = false;
+      setBadge('ok', state.trucks.length ? state.trucks.length + ' truck' + (state.trucks.length === 1 ? '' : 's') + ' reporting' : 'Relay connected');
+      if (state.sourceLabel) { state.sourceLabel = ''; }
+      render();
+      if (manual) toast('Refreshed.');
+    } catch (e) {
+      state.lastFetchOk = false;
+      setBadge('err', 'Relay unreachable');
+      render();
+      if (manual) toast('Could not reach api.php. Check that it is uploaded next to this page.');
+    }
+  }
+
+  /* ---------- demo / csv ---------- */
+  function jitter(base, m) {
+    return base + (Math.random() - 0.5) * m;
+  }
+  function trailAround(lat, lng, n) {
+    var pts = [];
+    for (var i = 0; i < n; i++) pts.push([jitter(lat, 0.01), jitter(lng, 0.01), Date.now() - (n - i) * 60000]);
+    return pts;
+  }
+  function loadDemo() {
+    state.mode = 'demo';
+    state.auto = false;
+    $('autoBtn').classList.remove('on');
+    state.trucks = [
+      { name: 'Truck 12 - Dan the Man', status: 'running', lat: 40.2732, lng: -76.8867, address: '300 Market St, Harrisburg, PA 17101', speed: 6.2, accuracy: 8, ts: Date.now() - 12000, trail: trailAround(40.2732, -76.8867, 22) },
+      { name: 'Truck 22 - Crazy Jon', status: 'paused', lat: 40.2925, lng: -76.9555, address: '1 Hbg Mall, Harrisburg, PA 17110', speed: 0, accuracy: 12, ts: Date.now() - 95000, trail: trailAround(40.2925, -76.9555, 12) },
+      { name: 'Truck 18 - Wild Child', status: 'running', lat: 40.2401, lng: -76.8489, address: '5000 Jonestown Rd, Harrisburg, PA 17112', speed: 14.4, accuracy: 20, ts: Date.now() - 4000, trail: trailAround(40.2401, -76.8489, 30) },
+      { name: 'Truck 28 - Insane-o Adam', status: 'stopped', lat: 40.3117, lng: -76.8162, address: '5500 Allentown Blvd, Harrisburg, PA 17112', speed: 0, accuracy: 30, ts: Date.now() - 26 * 60000, trail: trailAround(40.3117, -76.8162, 8) }
+    ];
+    state.protected = true;
+    state.firstFit = false;
+    setBadge('warn', 'Demo data');
+    render();
+    toast('Demo trucks loaded. Press Live to reconnect.');
+  }
+  function loadCsvFile(fileName, text) {
+    var rows = parseCsv(text);
+    if (rows.length < 2) { toast('That CSV has no data rows.'); return; }
+    var clean = rows.map(function (r) {
+      return r.map(function (c) { return String(c).replace(/^\uFEFF/, '').trim(); });
+    });
+    var head = clean[0].map(function (h) { return h.toLowerCase(); });
+    function col(names, fallback) {
+      for (var i = 0; i < head.length; i++) {
+        for (var j = 0; j < names.length; j++) if (head[i].indexOf(names[j]) !== -1) return i;
+      }
+      return fallback;
+    }
+    var iLat = col(['latitude', 'lat'], 1);
+    var iLng = col(['longitude', 'lng', 'lon'], 2);
+    var iAddr = col(['address', 'location'], 3);
+    var iTs = col(['timestamp', 'time', 'date'], 0);
+    var points = [];
+    for (var r = 1; r < clean.length; r++) {
+      var row = clean[r];
+      var lat = parseFloat(row[iLat]);
+      var lng = parseFloat(row[iLng]);
+      if (!isFinite(lat) || !isFinite(lng)) continue;
+      var ts = Date.parse(row[iTs]);
+      if (!isFinite(ts)) ts = Date.now() - (clean.length - r) * 60000;
+      points.push([lat, lng, ts, row[iAddr] || '']);
+    }
+    if (!points.length) { toast('No latitude/longitude rows found in that CSV.'); return; }
+    var truck = fileName.replace(/\.[^.]+$/, '').split(' - ')[0].trim() || 'CSV route';
+    var first = points[0];
+    var last = points[points.length - 1];
+    state.mode = 'csv';
+    state.auto = false;
+    $('autoBtn').classList.remove('on');
+    state.trucks = [{
+      name: truck,
+      status: last[2] < Date.now() - 15 * 60000 ? 'stopped' : 'running',
+      lat: last[0],
+      lng: last[1],
+      address: last[3] || '',
+      speed: null,
+      accuracy: null,
+      ts: last[2],
+      trail: points.map(function (p) { return [p[0], p[1], p[2]]; })
+    }];
+    state.protected = true;
+    state.firstFit = false;
+    setBadge('warn', 'CSV · ' + points.length + ' stops');
+    render();
+    toast('Loaded ' + points.length + ' stops from ' + fileName);
+  }
+  function parseCsv(text) {
+    var rows = [], row = [], field = '', inQ = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (inQ) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; }
+          else inQ = false;
+        } else field += c;
+      } else if (c === '"') inQ = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      else if (c !== '\r') field += c;
+    }
+    if (field !== '' || row.length) { row.push(field); rows.push(row); }
+    return rows.filter(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
+  }
+
+  /* ---------- modals / controls ---------- */
+  function openKeyModal(prompted) {
+    $('keyInput').value = state.key;
+    $('keyOverlay').classList.add('open');
+    if (prompted) $('keyOverlay').querySelector('p').textContent = 'This relay requires a key before it will share truck positions.';
+    setTimeout(function () { $('keyInput').focus(); }, 100);
+  }
+  function closeKeyModal() { $('keyOverlay').classList.remove('open'); }
+  function openGmapModal() {
+    $('gmapInput').value = state.gmapKey;
+    $('gmapOverlay').classList.add('open');
+  }
+  function closeGmapModal() { $('gmapOverlay').classList.remove('open'); }
+
+  function resumeLive() {
+    state.mode = 'live';
+    state.auto = true;
+    state.trucks = [];
+    state.firstFit = false;
+    state.sourceLabel = '';
+    $('autoBtn').classList.add('on');
+    poll(true);
+  }
+
+  function setSideCollapsed(collapsed) {
+    document.querySelector('.dispatch').classList.toggle('side-collapsed', collapsed);
+    $('sideExpand').hidden = !collapsed;
+    $('sideToggle').title = collapsed ? 'Expand panel' : 'Collapse panel';
+    $('sideToggle').setAttribute('aria-expanded', String(!collapsed));
+    setTimeout(function () {
+      if (state.map) state.map.invalidateSize();
+      if (state.gmap) google.maps.event.trigger(state.gmap, 'resize');
+    }, 240);
+  }
+
+  function bind() {
+    $('refreshBtn').addEventListener('click', function () { poll(true); });
+    $('autoBtn').addEventListener('click', function () {
+      state.auto = !state.auto;
+      this.classList.toggle('on', state.auto);
+      toast(state.auto ? 'Auto refresh on' : 'Auto refresh paused');
+    });
+    $('fitBtn').addEventListener('click', fitAll);
+    $('keyBtn').addEventListener('click', function () { openKeyModal(false); });
+    $('search').addEventListener('input', function () {
+      state.filter = this.value;
+      render();
+    });
+    $('keySave').addEventListener('click', function () {
+      state.key = $('keyInput').value.trim();
+      safeSet(LS_KEY, state.key);
+      state.keyAsked = false;
+      closeKeyModal();
+      poll(true);
+    });
+    $('keyCancel').addEventListener('click', closeKeyModal);
+    $('keyOverlay').addEventListener('click', function (e) { if (e.target === this) closeKeyModal(); });
+
+    $('gmapBtn').addEventListener('click', openGmapModal);
+    $('gmapSave').addEventListener('click', function () {
+      var key = $('gmapInput').value.trim();
+      if (!key) { toast('Paste a Google Maps API key first.'); return; }
+      safeSet(LS_GMAP, key);
+      state.gmapKey = key;
+      closeGmapModal();
+      location.reload();
+    });
+    $('gmapClear').addEventListener('click', function () {
+      safeSet(LS_GMAP, '');
+      state.gmapKey = '';
+      closeGmapModal();
+      location.reload();
+    });
+    $('gmapOverlay').addEventListener('click', function (e) { if (e.target === this) closeGmapModal(); });
+
+    $('sideToggle').addEventListener('click', function () { setSideCollapsed(true); });
+    $('sideExpand').addEventListener('click', function () { setSideCollapsed(false); });
+    $('liveBtn').addEventListener('click', resumeLive);
+    $('csvBtn').addEventListener('click', function () { $('csvInput').click(); });
+    $('csvInput').addEventListener('change', function () {
+      var f = this.files && this.files[0];
+      this.value = '';
+      if (!f) return;
+      f.text().then(function (text) { loadCsvFile(f.name, text); });
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { closeKeyModal(); closeGmapModal(); }
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && state.mode === 'live') poll(false);
+    });
+
+    setInterval(function () {
+      if (state.mode === 'live' && state.auto && !document.hidden) poll(false);
+      else if (state.mode !== 'live') {
+        // keep relative times fresh
+        renderCards(visibleTrucks());
+      }
+    }, POLL_MS);
+  }
+
+  function init() {
+    bind();
+    if (location.protocol === 'file:') {
+      setBadge('warn', 'Local file');
+    } else {
+      setBadge('warn', 'Connecting…');
+    }
+    if (state.gmapKey) initGoogle(state.gmapKey);
+    else initLeaflet();
+    if (location.protocol !== 'file:') poll(false);
+    else render();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
